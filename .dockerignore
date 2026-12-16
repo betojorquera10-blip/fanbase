@@ -1,0 +1,12 @@
+# No entran a la imagen: dependencias y builds locales, claves, registros y
+# archivos de trabajo.
+node_modules
+.next
+src/generated
+.env*
+logs
+dev.db
+diseno
+*.tsbuildinfo
+.git
+.netlify
