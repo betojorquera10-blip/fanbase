@@ -6,6 +6,9 @@
 //   npm run scrape -- --forzar-listado      → solo fuerza los listados
 //   npm run scrape -- --limite 10           → máximo 10 páginas de detalle por fuente
 //   npm run scrape -- --fuente ticketplus   → solo una fuente (puntoticket | lascondes | ticketplus | ticketmaster | vitacura | lareina)
+//   npm run scrape -- --fuentes a,b         → solo esas fuentes, respetando las desactivadas en el panel
+//   npm run scrape -- --omitir a,b          → todas menos esas (el VPS omite ticketmaster: bloquea
+//                                             las direcciones de servidores, así que la lee el notebook)
 
 import { prisma } from "../src/lib/db";
 import { sincronizarPuntoticket } from "../src/scraper/puntoticket/sincronizar";
@@ -24,6 +27,9 @@ const forzar = args.includes("--forzar");
 const forzarListado = forzar || args.includes("--forzar-listado");
 const limite = Number(valor("--limite"));
 const soloFuente = valor("--fuente");
+const lista = (flag: string) => (valor(flag) ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const incluir = lista("--fuentes");
+const omitir = lista("--omitir");
 
 const FUENTES: Record<string, () => Promise<void>> = {
   puntoticket: () =>
@@ -40,14 +46,16 @@ const FUENTES: Record<string, () => Promise<void>> = {
 };
 
 async function main() {
-  if (soloFuente && !FUENTES[soloFuente]) {
-    throw new Error(`Fuente desconocida "${soloFuente}". Opciones: ${Object.keys(FUENTES).join(", ")}`);
+  for (const f of [soloFuente, ...incluir, ...omitir]) {
+    if (f && !FUENTES[f]) throw new Error(`Fuente desconocida "${f}". Opciones: ${Object.keys(FUENTES).join(", ")}`);
   }
   // Las fuentes desactivadas desde el panel de administración no se leen
   // (salvo que se pida una en particular con --fuente).
   const inactivas = new Set((await prisma.fuente.findMany({ where: { activa: false }, select: { id: true } })).map((f) => f.id));
   for (const [id, sincronizar] of Object.entries(FUENTES)) {
     if (soloFuente && id !== soloFuente) continue;
+    if (incluir.length && !incluir.includes(id)) continue;
+    if (omitir.includes(id)) continue;
     if (!soloFuente && inactivas.has(id)) {
       console.log(`[${id}] Desactivada en el panel; no se lee.`);
       continue;

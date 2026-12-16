@@ -77,8 +77,11 @@ async function main() {
       }
 
       // Los contadores de id siguen desde el último copiado.
-      // (Solo las tablas con id numérico; fuentes usa textos como "puntoticket").
-      const secuencia = (await destino.query(`select pg_get_serial_sequence('"${tabla}"', 'id') as s`)).rows[0]?.s;
+      // (Solo las tablas con id numérico; fuentes usa textos como "puntoticket"
+      // y eventos_manuales no tiene id: su clave es evento_id).
+      const secuencia = cols.includes("id")
+        ? (await destino.query(`select pg_get_serial_sequence('"${tabla}"', 'id') as s`)).rows[0]?.s
+        : null;
       if (secuencia) {
         await destino.query(`select setval($1, coalesce((select max(id) from "${tabla}"), 1), (select count(*) > 0 from "${tabla}"))`, [secuencia]);
       }

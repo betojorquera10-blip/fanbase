@@ -2,7 +2,9 @@
 // encendido y una vez al día, desde las 10:00 hora de Chile:
 //   1. lee las fuentes (`npm run scrape`, contra DATABASE_URL = producción),
 //   2. copia producción a staging (`npm run copiar-a-staging`).
-// Reemplaza a la tarea programada de Windows (scripts/scrape-programado.ps1).
+// Omite las fuentes de OMITIR_FUENTES (por defecto "ticketmaster": bloquea las
+// direcciones de servidores, así que la sigue leyendo la tarea programada de
+// Windows, scripts/scrape-programado.ps1). Vacía ("") para leerlas todas.
 //
 //   npm run programador
 //
@@ -36,9 +38,11 @@ const ultimoDia = () => {
   }
 };
 
-const correr = (script: string) =>
+const OMITIR = process.env.OMITIR_FUENTES ?? "ticketmaster";
+
+const correr = (script: string, extra: string[] = []) =>
   new Promise<number>((listo) => {
-    const p = spawn("npm", ["run", script], { stdio: "inherit" });
+    const p = spawn("npm", ["run", script, ...(extra.length ? ["--", ...extra] : [])], { stdio: "inherit" });
     p.on("close", (codigo) => listo(codigo ?? 1));
     p.on("error", () => listo(1));
   });
@@ -51,7 +55,7 @@ async function revisar() {
   corriendo = true;
   try {
     console.log(`[programador] ${dia} ${hora}: empieza el buscador diario.`);
-    const scrape = await correr("scrape");
+    const scrape = await correr("scrape", OMITIR.trim() ? ["--omitir", OMITIR.trim()] : []);
     console.log(`[programador] Fuentes listas (código ${scrape}). Copiando a staging…`);
     // Copia aunque alguna fuente haya fallado: lo que sí se actualizó también sirve.
     const copia = await correr("copiar-a-staging");
