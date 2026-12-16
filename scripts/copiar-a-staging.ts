@@ -17,8 +17,10 @@ const TABLAS = [
   "fuentes", "reglas_frecuencia", "recintos", "paginas_fuente", "eventos", "sectores",
   "bares", "bares_programacion", "eventos_manuales", "ejecuciones_scraper",
 ];
-// Solo se vacían en staging: fotos subidas desde el panel para probar.
-const SOLO_VACIAR = ["imagenes"];
+// Las fotos del panel no se vuelven a copiar todos los días (pesan): su número
+// nunca se reutiliza, así que basta con agregar las que faltan en staging y
+// borrar las que no están en producción.
+const FOTOS = "imagenes";
 
 const proyecto = (url: string) => url.match(/postgres\.([a-z0-9]+):/)?.[1] ?? url;
 
@@ -50,7 +52,7 @@ async function main() {
     // Se vacía staging entero (en una transacción: si algo falla, queda como estaba).
     // (Una tabla nueva que todavía no existe en alguna de las dos bases se salta.)
     const aVaciar: string[] = [];
-    for (const t of [...TABLAS, ...SOLO_VACIAR]) if (await existe(destino, t)) aVaciar.push(t);
+    for (const t of TABLAS) if (await existe(destino, t)) aVaciar.push(t);
     await destino.query(`truncate ${aVaciar.map((t) => `"${t}"`).join(", ")} restart identity cascade`);
 
     for (const tabla of TABLAS) {
@@ -81,6 +83,19 @@ async function main() {
         await destino.query(`select setval($1, coalesce((select max(id) from "${tabla}"), 1), (select count(*) > 0 from "${tabla}"))`, [secuencia]);
       }
       console.log(`  ${tabla.padEnd(20)} ${String(rows.length).padStart(6)} filas`);
+    }
+
+    if (await existe(destino, FOTOS)) {
+      const ids = async (db: Client) => (await db.query(`select id from "${FOTOS}"`)).rows.map((x) => x.id as number);
+      const enOrigen = (await existe(origen, FOTOS)) ? await ids(origen) : [];
+      await destino.query(`delete from "${FOTOS}" where not (id = any($1::int[]))`, [enOrigen]);
+      const yaEstan = new Set(await ids(destino));
+      const faltan = enOrigen.filter((id) => !yaEstan.has(id));
+      for (const id of faltan) {
+        const foto = (await origen.query(`select id, tipo, datos, creado_en::text from "${FOTOS}" where id = $1`, [id])).rows[0];
+        if (foto) await destino.query(`insert into "${FOTOS}" (id, tipo, datos, creado_en) values ($1, $2, $3, $4::timestamp)`, [foto.id, foto.tipo, foto.datos, foto.creado_en]);
+      }
+      console.log(`  ${FOTOS.padEnd(20)} ${String(faltan.length).padStart(6)} nuevas`);
     }
     await destino.query("commit");
     console.log(`[copiar-a-staging] Listo en ${((Date.now() - inicio) / 1000).toFixed(1)} s (producción ${proyecto(origenUrl)} → staging ${proyecto(destinoUrl)}).`);

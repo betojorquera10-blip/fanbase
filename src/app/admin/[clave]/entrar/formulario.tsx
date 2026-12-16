@@ -9,7 +9,7 @@ export function FormularioIngreso({ clave }: { clave: string }) {
     <form action={accion}>
       <label className="adm-campo">
         <span>Usuario</span>
-        <input name="usuario" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
+        <input name="usuario" defaultValue={estado.usuario} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
       </label>
       <label className="adm-campo">
         <span>Contraseña</span>

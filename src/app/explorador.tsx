@@ -88,7 +88,13 @@ const resultados = (n: number) => `${n} resultado${n === 1 ? "" : "s"}`;
 const ordenAlfabetico = (lista: (string | null | undefined)[]) =>
   [...new Set(lista)].filter((x): x is string => Boolean(x)).sort((a, b) => a.localeCompare(b, "es"));
 
-export function Explorador({ eventos, bares }: { eventos: EventoEncontrado[]; bares: Bar[] }) {
+export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncontrado[]; bares: Bar[] }) {
+  // La página puede venir guardada de hace horas: lo que ya pasó no se muestra.
+  const hoyReal = useHoy();
+  const eventos = useMemo(
+    () => (hoyReal ? cartelera.filter((e) => !e.fecha || (e.fechaFin ?? e.fecha) >= hoyReal) : cartelera),
+    [cartelera, hoyReal],
+  );
   const [vista, setVista] = useState<Vista>("todo");
   const [tipo, setTipo] = useState<TipoEvento>("todos");
   const [texto, setTexto] = useState("");
@@ -167,9 +173,11 @@ export function Explorador({ eventos, bares }: { eventos: EventoEncontrado[]; ba
     const lugar = ubicarComuna(b.comuna);
     if (region && lugar.region !== region) return false;
     if (comuna && lugar.comuna !== comuna) return false;
-    if (soloGratis && !b.entradaLiberada) return false;
+    // La entrada solo se informa en los locales con música en vivo.
+    const entradaLiberada = b.musicaEnVivo && b.entradaLiberada;
+    if (soloGratis && !entradaLiberada) return false;
     // Los bares no publican precios: con un rango elegido solo quedan los de entrada liberada (si el rango parte en $0).
-    if (hayRango(rangoPrecio) && !(b.entradaLiberada && !rangoPrecio.min)) return false;
+    if (hayRango(rangoPrecio) && !(entradaLiberada && !rangoPrecio.min)) return false;
 
     // La programación de los bares es semanal: se compara por día de la semana.
     // Los locales sin música no tienen programación: el filtro de fecha no los saca.
@@ -664,7 +672,7 @@ function DetalleEvento({ funciones, rango }: { funciones: EventoEncontrado[]; ra
           ))}
         </p>
       )}
-      {e.compra && <ComoComprar compra={e.compra} />}
+      {e.compra && <ComoComprar compra={e.compra} gratis={precioDesde(e) === 0} />}
       <div className="detail-actions">
         {e.url && <a className="primary" href={e.url} target="_blank" rel="noopener noreferrer">{textoBoton(e)}</a>}
         {e.recinto && (
@@ -689,11 +697,12 @@ function Contacto({ texto }: { texto: string }) {
 }
 
 // Eventos cargados a mano: entradas por contacto, en la puerta o con inscripción.
-function ComoComprar({ compra }: { compra: NonNullable<EventoEncontrado["compra"]> }) {
+function ComoComprar({ compra, gratis }: { compra: NonNullable<EventoEncontrado["compra"]>; gratis: boolean }) {
   const link = compra.contacto ? enlaceContacto(compra.contacto) : null;
   const contacto = compra.contacto && (
     link ? <a href={link} target="_blank" rel="noopener noreferrer">{compra.contacto}</a> : <strong>{compra.contacto}</strong>
   );
+  if (compra.forma === "libre" || (compra.forma === "puerta" && gratis)) return <div className="notice contacto-compra">Entrada libre, sin inscripción.</div>;
   if (compra.forma === "puerta") return <div className="notice contacto-compra">Entradas a la venta en la puerta del evento.</div>;
   if (compra.forma === "contacto") return <div className="notice contacto-compra">Entradas por contacto directo: {contacto}</div>;
   if (compra.forma === "inscripcion" && contacto) return <div className="notice contacto-compra">Gratis con inscripción previa: {contacto}</div>;

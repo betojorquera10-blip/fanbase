@@ -3,36 +3,49 @@
 // Cargador manual de eventos: los mismos datos que tienen los eventos de las
 // ticketeras, para que en el sitio se vean y filtren igual.
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CATEGORIA_MUSICA } from "@/lib/categorias";
-import { CATEGORIAS, FORMAS_COMPRA } from "@/lib/admin/opciones";
+import { CATEGORIAS, formasCompra, pideContacto, pideEnlace } from "@/lib/admin/opciones";
 import type { DatosEvento, LugarConocido } from "@/lib/admin/manuales";
-import { guardarEventoAccion, type Estado } from "../acciones";
-import { Errores, SelectorRegionComuna, SubirFoto, UsarLugarConocido, useClave } from "../componentes";
+import { guardarEventoAccion } from "../acciones";
+import { Errores, SelectorRegionComuna, SubirFoto, UsarLugarConocido, useClave, useEnvio } from "../componentes";
 
-export function FormularioEvento({ inicial, grupo, generos, lugares }: {
+interface Props {
   inicial: DatosEvento;
   grupo: string | null;
   generos: string[];
   lugares: LugarConocido[];
-}) {
+}
+
+// Next conserva las pantallas al navegar: sin la key, «+ Nuevo evento» se abriría
+// con lo escrito la vez anterior. Con Atrás/Adelante sí se conserva.
+export function FormularioEvento(props: Props) {
+  return <Formulario key={useRouter().bfcacheId} {...props} />;
+}
+
+function Formulario({ inicial, grupo, generos, lugares }: Props) {
   const clave = useClave();
   const [d, setD] = useState<DatosEvento>(inicial);
-  const [estado, accion, pendiente] = useActionState<Estado, FormData>(guardarEventoAccion.bind(null, clave, grupo), { errores: [] });
+  const { estado, pendiente, enviar } = useEnvio();
+  const [subiendo, setSubiendo] = useState(false);
+  const guardar = (datos: DatosEvento, cambiarDireccion = false) => enviar(() => guardarEventoAccion(clave, grupo, datos, cambiarDireccion));
   const cambiar = (parcial: Partial<DatosEvento>) => setD((x) => ({ ...x, ...parcial }));
   const cambiarFuncion = (i: number, parcial: Partial<DatosEvento["funciones"][number]>) =>
     cambiar({ funciones: d.funciones.map((f, k) => (k === i ? { ...f, ...parcial } : f)) });
   const cambiarEntrada = (i: number, parcial: Partial<DatosEvento["entradas"][number]>) =>
     cambiar({ entradas: d.entradas.map((e, k) => (k === i ? { ...e, ...parcial } : e)) });
   const musica = d.categoria === CATEGORIA_MUSICA;
-  const pideEnlace = d.formaCompra === "link" || d.formaCompra === "inscripcion";
-  const pideContacto = d.formaCompra === "contacto" || d.formaCompra === "inscripcion";
 
   return (
-    <form action={accion} className="adm-form">
-      <input type="hidden" name="datos" value={JSON.stringify(d)} />
-
+    <form
+      className="adm-form"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        guardar(d);
+      }}
+    >
       <fieldset>
         <legend>1. El evento</legend>
         <div className="adm-grilla">
@@ -82,7 +95,7 @@ export function FormularioEvento({ inicial, grupo, generos, lugares }: {
             )}
           </div>
         ))}
-        <button type="button" className="ghost" onClick={() => cambiar({ funciones: [...d.funciones, { ...d.funciones[d.funciones.length - 1], fecha: "" }] })}>
+        <button type="button" className="ghost" onClick={() => cambiar({ funciones: [...d.funciones, { ...d.funciones[d.funciones.length - 1], fecha: "", fechaFin: "" }] })}>
           + Agregar otra función
         </button>
       </fieldset>
@@ -105,13 +118,13 @@ export function FormularioEvento({ inicial, grupo, generos, lugares }: {
 
       <fieldset>
         <legend>4. Foto o afiche</legend>
-        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl })} texto="Se muestra en la tarjeta del evento. Mejor horizontal." />
+        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl })} onSubiendo={setSubiendo} texto="Se muestra en la tarjeta del evento. Mejor horizontal." />
       </fieldset>
 
       <fieldset>
         <legend>5. Entradas</legend>
         <label className="adm-check">
-          <input type="checkbox" checked={d.gratis} onChange={(ev) => cambiar({ gratis: ev.target.checked })} /> Evento gratis
+          <input type="checkbox" checked={d.gratis} onChange={(ev) => cambiar({ gratis: ev.target.checked, formaCompra: formasCompra(ev.target.checked)[0].id })} /> Evento gratis
         </label>
         {!d.gratis && (
           <>
@@ -133,18 +146,18 @@ export function FormularioEvento({ inicial, grupo, generos, lugares }: {
         )}
         <div className="adm-grilla adm-separado">
           <label className="adm-campo adm-ancho">
-            <span>¿Cómo se consiguen las entradas? *</span>
+            <span>{d.gratis ? "¿Cómo se entra? *" : "¿Cómo se consiguen las entradas? *"}</span>
             <select value={d.formaCompra} onChange={(ev) => cambiar({ formaCompra: ev.target.value as DatosEvento["formaCompra"] })}>
-              {FORMAS_COMPRA.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
+              {formasCompra(d.gratis).map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}
             </select>
           </label>
-          {pideEnlace && (
+          {pideEnlace(d.formaCompra) && (
             <label className="adm-campo adm-ancho">
               <span>{d.formaCompra === "link" ? "Link de compra *" : "Link de inscripción"}</span>
               <input type="url" value={d.enlace} onChange={(ev) => cambiar({ enlace: ev.target.value })} placeholder="https://" />
             </label>
           )}
-          {pideContacto && (
+          {pideContacto(d.formaCompra) && (
             <label className="adm-campo adm-ancho">
               <span>{d.formaCompra === "contacto" ? "Teléfono, WhatsApp o correo *" : "Contacto para inscribirse"}</span>
               <input value={d.contacto} onChange={(ev) => cambiar({ contacto: ev.target.value })} placeholder="+56 9 1234 5678 o correo@ejemplo.cl" />
@@ -162,8 +175,31 @@ export function FormularioEvento({ inicial, grupo, generos, lugares }: {
       </fieldset>
 
       <Errores errores={estado.errores} />
+      {estado.confirmar && !pendiente && (
+        <div className="adm-errores" role="alert">
+          <strong>Este lugar ya tiene otra dirección: «{estado.confirmar.direccion}»</strong>
+          <p>
+            {estado.confirmar.eventos === 1 ? "La usa otro evento" : `La usan otros ${estado.confirmar.eventos} eventos`}. Si la cambias, cambia en{" "}
+            {estado.confirmar.eventos === 1 ? "los dos" : "todos"}. Si en realidad es otro lugar, escríbele otro nombre.
+          </p>
+          <div className="adm-botonera">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                const conLaRegistrada = { ...d, lugar: { ...d.lugar, direccion: estado.confirmar!.direccion } };
+                setD(conLaRegistrada);
+                guardar(conLaRegistrada);
+              }}
+            >
+              Guardar con la dirección ya registrada
+            </button>
+            <button type="button" className="ghost" onClick={() => guardar(d, true)}>Cambiarla en todos</button>
+          </div>
+        </div>
+      )}
       <div className="adm-botonera">
-        <button className="primary" disabled={pendiente}>{pendiente ? "Guardando…" : grupo ? "Guardar cambios" : "Publicar evento"}</button>
+        <button className="primary" disabled={pendiente || subiendo}>{subiendo ? "Subiendo la foto…" : pendiente ? "Guardando…" : grupo ? "Guardar cambios" : "Publicar evento"}</button>
         <Link className="ghost" href={`/admin/${clave}/eventos`}>Cancelar</Link>
       </div>
     </form>

@@ -3,26 +3,43 @@
 // Ingresador de locales: bares, restaurantes, cafés y lugares de comida, con
 // dirección por región y comuna para que respondan a los filtros del sitio.
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { DIAS_SEMANA, nombreDia } from "@/lib/dias";
 import { NIVELES_PRECIO, TIPOS_LOCAL } from "@/lib/admin/opciones";
 import type { DatosLocal } from "@/lib/admin/manuales";
-import { guardarLocalAccion, type Estado } from "../acciones";
-import { Errores, SelectorRegionComuna, SubirFoto, useClave } from "../componentes";
+import { guardarLocalAccion } from "../acciones";
+import { Errores, SelectorRegionComuna, SubirFoto, useClave, useEnvio } from "../componentes";
 
-export function FormularioLocal({ inicial, id, generos }: { inicial: DatosLocal; id: number | null; generos: string[] }) {
+interface Props {
+  inicial: DatosLocal;
+  id: number | null;
+  generos: string[];
+}
+
+// La key: ver FormularioEvento.
+export function FormularioLocal(props: Props) {
+  return <Formulario key={useRouter().bfcacheId} {...props} />;
+}
+
+function Formulario({ inicial, id, generos }: Props) {
   const clave = useClave();
   const [d, setD] = useState<DatosLocal>(inicial);
-  const [estado, accion, pendiente] = useActionState<Estado, FormData>(guardarLocalAccion.bind(null, clave, id), { errores: [] });
+  const { estado, pendiente, enviar } = useEnvio();
+  const [subiendo, setSubiendo] = useState(false);
   const cambiar = (parcial: Partial<DatosLocal>) => setD((x) => ({ ...x, ...parcial }));
   const cambiarShow = (i: number, parcial: Partial<DatosLocal["programacion"][number]>) =>
     cambiar({ programacion: d.programacion.map((s, k) => (k === i ? { ...s, ...parcial } : s)) });
 
   return (
-    <form action={accion} className="adm-form">
-      <input type="hidden" name="datos" value={JSON.stringify(d)} />
-
+    <form
+      className="adm-form"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        enviar(() => guardarLocalAccion(clave, id, d));
+      }}
+    >
       <fieldset>
         <legend>1. El local</legend>
         <div className="adm-grilla">
@@ -46,6 +63,11 @@ export function FormularioLocal({ inicial, id, generos }: { inicial: DatosLocal;
             <input type="checkbox" checked={d.musicaEnVivo} onChange={(ev) => cambiar({ musicaEnVivo: ev.target.checked })} />
             Tiene música en vivo (si no, aparece en «No música»)
           </label>
+          {!d.musicaEnVivo && d.programacion.length > 0 && (
+            <p className="adm-error-texto adm-ancho">
+              Al guardar sin música en vivo se borra su programación semanal ({d.programacion.length} {d.programacion.length === 1 ? "show" : "shows"}).
+            </p>
+          )}
           <label className="adm-campo adm-ancho">
             <span>{d.musicaEnVivo ? "Estilo de música *" : "Tipo de cocina o especialidad *"}</span>
             <input
@@ -76,7 +98,7 @@ export function FormularioLocal({ inicial, id, generos }: { inicial: DatosLocal;
 
       <fieldset>
         <legend>3. Foto</legend>
-        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl })} texto="Fachada, interior o un plato. Mejor horizontal." />
+        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl })} onSubiendo={setSubiendo} texto="Fachada, interior o un plato. Mejor horizontal." />
       </fieldset>
 
       <fieldset>
@@ -136,7 +158,7 @@ export function FormularioLocal({ inicial, id, generos }: { inicial: DatosLocal;
 
       <Errores errores={estado.errores} />
       <div className="adm-botonera">
-        <button className="primary" disabled={pendiente}>{pendiente ? "Guardando…" : id ? "Guardar cambios" : "Publicar local"}</button>
+        <button className="primary" disabled={pendiente || subiendo}>{subiendo ? "Subiendo la foto…" : pendiente ? "Guardando…" : id ? "Guardar cambios" : "Publicar local"}</button>
         <Link className="ghost" href={`/admin/${clave}/locales`}>Cancelar</Link>
       </div>
     </form>

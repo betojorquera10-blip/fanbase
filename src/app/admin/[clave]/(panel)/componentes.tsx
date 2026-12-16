@@ -2,7 +2,7 @@
 
 // Piezas compartidas de las pantallas del panel de administración.
 
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { REGIONES } from "@/lib/regiones";
@@ -11,6 +11,28 @@ import { guardarFuenteAccion, subirFotoAccion, type Estado } from "./acciones";
 
 export function useClave(): string {
   return String(useParams<{ clave: string }>().clave);
+}
+
+// Envía un formulario sin que el navegador lo reinicie: con <form action>, React
+// devuelve listas y casillas a su valor inicial al terminar, y se vería algo
+// distinto de lo que se va a guardar. Si algo falla, lo escrito sigue ahí.
+export function useEnvio() {
+  const [estado, setEstado] = useState<Estado>({ errores: [] });
+  const [pendiente, iniciar] = useTransition();
+  const router = useRouter();
+  const enviar = (accion: () => Promise<Estado>) =>
+    iniciar(async () => {
+      let r: Estado;
+      try {
+        r = await accion();
+      } catch {
+        r = { errores: ["No se pudo conectar con el servidor. Revisa tu internet e intenta de nuevo: lo que escribiste sigue aquí."] };
+      }
+      setEstado(r);
+      // replace: con «Atrás» no se vuelve a un formulario ya guardado.
+      if (r.ir) router.replace(r.ir);
+    });
+  return { estado, pendiente, enviar };
 }
 
 export function NavAdmin() {
@@ -41,8 +63,8 @@ export function Errores({ errores }: { errores: string[] }) {
   if (errores.length === 0) return null;
   return (
     <div className="adm-errores" role="alert">
-      <strong>Falta completar o corregir:</strong>
-      <ul>{errores.map((e) => <li key={e}>{e}</li>)}</ul>
+      <strong>No se guardó todavía:</strong>
+      <ul>{[...new Set(errores)].map((e) => <li key={e}>{e}</li>)}</ul>
     </div>
   );
 }
@@ -98,31 +120,55 @@ export function UsarLugarConocido({ lugares, onElegir }: { lugares: LugarConocid
 // pesa unos cientos de KB aunque venga directo de la cámara del celular.
 async function achicar(archivo: File): Promise<Blob> {
   const MAX = 1600;
-  const bitmap = await createImageBitmap(archivo);
+  const bitmap = await createImageBitmap(archivo).catch(() => {
+    throw new Error("No se pudo leer la foto. Prueba con otra en JPG, PNG o WebP.");
+  });
   const escala = Math.min(1, MAX / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * escala);
   canvas.height = Math.round(bitmap.height * escala);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext("2d")!;
+  // JPG no tiene transparencia: sin fondo, lo transparente de un PNG queda negro.
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise((ok, mal) => canvas.toBlob((b) => (b ? ok(b) : mal(new Error("No se pudo procesar la foto."))), "image/jpeg", 0.85));
 }
 
-export function SubirFoto({ url, onCambio, texto }: { url: string; onCambio: (url: string) => void; texto: string }) {
+// onSubiendo: para no dejar guardar mientras la foto va en camino.
+export function SubirFoto({ url, onCambio, onSubiendo, texto }: {
+  url: string;
+  onCambio: (url: string) => void;
+  onSubiendo: (subiendo: boolean) => void;
+  texto: string;
+}) {
   const clave = useClave();
   const [estado, setEstado] = useState<{ subiendo: boolean; error?: string }>({ subiendo: false });
 
   async function elegir(archivo: File | undefined) {
     if (!archivo) return;
     setEstado({ subiendo: true });
+    onSubiendo(true);
+    let error: string | undefined;
+    let foto: File;
+    try {
+      foto = new File([await achicar(archivo)], "foto.jpg", { type: "image/jpeg" });
+    } catch (err) {
+      setEstado({ subiendo: false, error: err instanceof Error ? err.message : "No se pudo procesar la foto." });
+      onSubiendo(false);
+      return;
+    }
     try {
       const fd = new FormData();
-      fd.append("foto", new File([await achicar(archivo)], "foto.jpg", { type: "image/jpeg" }));
+      fd.append("foto", foto);
       const r = await subirFotoAccion(clave, fd);
       if (r.url) onCambio(r.url);
-      setEstado({ subiendo: false, error: r.error });
-    } catch (err) {
-      setEstado({ subiendo: false, error: err instanceof Error ? err.message : "No se pudo subir la foto." });
+      error = r.error;
+    } catch {
+      error = "No se pudo subir la foto. Revisa tu internet e intenta de nuevo.";
     }
+    setEstado({ subiendo: false, error });
+    onSubiendo(false);
   }
 
   return (
@@ -135,9 +181,13 @@ export function SubirFoto({ url, onCambio, texto }: { url: string; onCambio: (ur
         <p className="muted">{texto}</p>
         <label className="ghost adm-boton-archivo">
           {estado.subiendo ? "Subiendo…" : url ? "Cambiar foto" : "Elegir foto"}
-          <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={estado.subiendo} onChange={(ev) => elegir(ev.target.files?.[0])} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={estado.subiendo} onChange={(ev) => {
+            const archivo = ev.target.files?.[0];
+            ev.target.value = ""; // para poder elegir de nuevo el mismo archivo
+            elegir(archivo);
+          }} />
         </label>
-        {url && <button type="button" className="adm-link" onClick={() => onCambio("")}>Quitar foto</button>}
+        {url && <button type="button" className="adm-link" disabled={estado.subiendo} onClick={() => onCambio("")}>Quitar foto</button>}
         {estado.error && <p className="adm-error-texto">{estado.error}</p>}
       </div>
     </div>
@@ -148,16 +198,17 @@ export function SubirFoto({ url, onCambio, texto }: { url: string; onCambio: (ur
 export function AccionesFila({ visible, nombre, onVisible, onBorrar, editar }: {
   visible: boolean;
   nombre: string;
-  onVisible: (visible: boolean) => Promise<void>;
-  onBorrar: () => Promise<void>;
+  onVisible: (visible: boolean) => Promise<Estado>;
+  onBorrar: () => Promise<Estado>;
   editar: string;
 }) {
-  const [pendiente, iniciar] = useTransition();
+  const { estado, pendiente, enviar } = useEnvio();
   const router = useRouter();
-  const correr = (accion: () => Promise<void>) =>
-    iniciar(async () => {
-      await accion();
-      router.refresh();
+  const correr = (accion: () => Promise<Estado>) =>
+    enviar(async () => {
+      const r = await accion();
+      if (r.errores.length === 0) router.refresh();
+      return r;
     });
   return (
     <div className="adm-acciones">
@@ -172,6 +223,7 @@ export function AccionesFila({ visible, nombre, onVisible, onBorrar, editar }: {
       >
         Borrar
       </button>
+      {estado.errores.map((e) => <p key={e} className="adm-error-texto" role="alert">{e}</p>)}
     </div>
   );
 }
@@ -179,15 +231,27 @@ export function AccionesFila({ visible, nombre, onVisible, onBorrar, editar }: {
 // Una fuente del panel resumen: activa, cada cuántas horas y qué días del mes.
 export function FormFuente({ id, activa, horas, dias }: { id: string; activa: boolean; horas: number; dias: string | null }) {
   const clave = useClave();
-  const [estado, accion, pendiente] = useActionState<Estado, FormData>(guardarFuenteAccion.bind(null, clave, id), { errores: [] });
+  const { estado, pendiente, enviar } = useEnvio();
+  const router = useRouter();
   return (
-    <form action={accion} className="adm-fuente-form">
+    <form
+      className="adm-fuente-form"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const datos = new FormData(ev.currentTarget);
+        enviar(async () => {
+          const r = await guardarFuenteAccion(clave, id, datos);
+          if (r.ok) router.refresh();
+          return r;
+        });
+      }}
+    >
       <label className="adm-check"><input type="checkbox" name="activa" defaultChecked={activa} /> Activa</label>
-      <label>Cada <input name="horas" type="number" min={1} max={744} defaultValue={horas} /> h</label>
+      <label>Cada <input name="horas" type="number" min={1} max={744} required defaultValue={horas} /> h</label>
       <label>Días del mes <input name="dias" defaultValue={dias ?? ""} placeholder="todos" size={7} /></label>
       <button className="ghost" disabled={pendiente}>{pendiente ? "…" : "Guardar"}</button>
       {estado.ok && !pendiente && <span className="adm-ok-texto">✓ {estado.ok}</span>}
-      {estado.errores.map((e) => <span key={e} className="adm-error-texto">{e}</span>)}
+      {!pendiente && estado.errores.map((e) => <span key={e} className="adm-error-texto">{e}</span>)}
     </form>
   );
 }

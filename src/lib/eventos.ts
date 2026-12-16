@@ -6,6 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { hoyEnChile, normalizar } from "@/lib/fechas";
 import { CATEGORIA_MUSICA, type TipoEvento } from "@/lib/categorias";
 import { ubicarComuna } from "@/lib/regiones";
+import { FUENTE_MANUAL } from "@/lib/admin/opciones";
 import { calzaPrecio, hayRango, sectorEnRango, type RangoPrecio, type TipoPrecio } from "@/lib/precios";
 
 // Se re-exportan para quienes ya los importaban desde acá (API y scripts).
@@ -126,12 +127,13 @@ function mismoNombre(a: Set<string>, b: Set<string>): boolean {
 }
 
 // Preferencia cuando hay empate: las que informan más (sectores, disponibilidad).
-const PRIORIDAD_FUENTE = ["ticketmaster", "puntoticket", "ticketplus", "lascondes", "vitacura", "lareina", "fanbase"];
+const PRIORIDAD_FUENTE = ["ticketmaster", "puntoticket", "ticketplus", "lascondes", "vitacura", "lareina"];
 
 // Agrupa los eventos repetidos (mismo día, misma comuna y hora si ambas se
 // conocen, y casi el mismo nombre) y elige uno por grupo: el que tiene más
 // precios por sector. Devuelve los elegidos (id → las otras fuentes); los que
-// no aparecen en el mapa son duplicados y se ocultan.
+// no aparecen en el mapa son duplicados y se ocultan. Los cargados a mano no se
+// juntan con nada: si alguien lo publicó, se tiene que ver.
 function unirDuplicados(eventos: EventoConRelaciones[]): Map<number, OtraFuente[]> {
   const elegidos = new Map<number, OtraFuente[]>();
   const porDia = new Map<string, EventoConRelaciones[]>();
@@ -148,6 +150,8 @@ function unirDuplicados(eventos: EventoConRelaciones[]): Map<number, OtraFuente[
         g.some(
           (o) =>
             o.fuenteId !== e.fuenteId &&
+            o.fuenteId !== FUENTE_MANUAL.id &&
+            e.fuenteId !== FUENTE_MANUAL.id &&
             (!o.hora || !e.hora || o.hora === e.hora) &&
             (!o.recinto?.comuna || !e.recinto?.comuna || ubicarComuna(o.recinto.comuna).comuna === ubicarComuna(e.recinto.comuna).comuna) &&
             mismoNombre(claves, palabrasClave(o.nombre)),

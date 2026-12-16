@@ -4,13 +4,13 @@
 // función), igual que las ticketeras, con idExterno "<grupo>/<n>". El "grupo"
 // es lo que el panel edita como un solo evento.
 
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { hoyEnChile } from "@/lib/fechas";
+import { formatearFecha, hoyEnChile, normalizar, sumarDias } from "@/lib/fechas";
 import { REGIONES, ubicarComuna } from "@/lib/regiones";
 import { DIAS_SEMANA, type DiaSemana } from "@/lib/dias";
 import { CATEGORIA_MUSICA } from "@/lib/categorias";
-import { CATEGORIAS, FORMAS_COMPRA, FUENTE_MANUAL, NIVELES_PRECIO, TIPOS_LOCAL, type FormaCompra, type TipoLocal } from "@/lib/admin/opciones";
+import { CATEGORIAS, formasCompra, FUENTE_MANUAL, NIVELES_PRECIO, pideContacto, pideEnlace, TIPOS_LOCAL, type FormaCompra, type TipoLocal } from "@/lib/admin/opciones";
 
 // ── Lo que envían los formularios ───────────────────────────────────────
 
@@ -54,14 +54,18 @@ export interface DatosLocal {
 // Errores por campo, para mostrarlos junto al formulario.
 export type Errores = string[];
 
-const FECHA = /^\d{4}-\d{2}-\d{2}$/;
-const HORA = /^\d{2}:\d{2}$/;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+// "2026-02-30" no existe: se compara contra la fecha ya interpretada.
+const esFecha = (t: string) => /^\d{4}-\d{2}-\d{2}$/.test(t) && new Date(`${t}T12:00:00Z`).toJSON()?.slice(0, 10) === t;
 const limpio = (t: string | undefined | null) => (t ?? "").trim();
 const oNulo = (t: string | undefined | null) => limpio(t) || null;
-// "$15.000" o "15000" → 15000
+// "$15.000" o "15000" → 15000. Cualquier otra cosa ("consultar", "15000.50",
+// "10.000 a 15.000") → null: se pide corregirla en vez de adivinar el precio.
+const PRECIO_MAXIMO = 10_000_000;
 const monto = (t: string) => {
-  const n = Number(limpio(t).replace(/[^\d]/g, ""));
-  return limpio(t) && Number.isFinite(n) ? n : null;
+  const m = limpio(t).match(/^\$?\s*(\d{1,3}(?:\.\d{3})+|\d+)$/);
+  const n = m ? Number(m[1].replace(/\./g, "")) : NaN;
+  return n <= PRECIO_MAXIMO ? n : null;
 };
 const esLink = (t: string) => /^https?:\/\/\S+\.\S+/.test(t);
 
@@ -74,34 +78,70 @@ function validarLugar(region: string, comuna: string, direccion: string, errores
 
 // ── Eventos ─────────────────────────────────────────────────────────────
 
-export function validarEvento(d: DatosEvento): Errores {
+// Borra lo que el formulario no está mostrando (ej. un link escrito antes de
+// cambiar a "Venta en la puerta"): ni se valida ni se guarda.
+export function limpiarEvento(d: DatosEvento): DatosEvento {
+  return {
+    ...d,
+    genero: d.categoria === CATEGORIA_MUSICA ? d.genero : "",
+    entradas: d.gratis ? [] : d.entradas.filter((e) => limpio(e.nombre) || limpio(e.precio)),
+    enlace: pideEnlace(d.formaCompra) ? limpio(d.enlace) : "",
+    contacto: pideContacto(d.formaCompra) ? limpio(d.contacto) : "",
+  };
+}
+
+// `fechasPrevias`: las que el evento ya tenía al editarlo. Una función que ya
+// pasó se puede conservar, pero no agregar.
+export function validarEvento(d: DatosEvento, fechasPrevias: string[] = []): Errores {
   const errores: Errores = [];
+  const hoy = hoyEnChile();
   if (!limpio(d.nombre)) errores.push("Escribe el nombre del evento.");
   if (!CATEGORIAS.includes(d.categoria)) errores.push("Elige la categoría.");
   if (d.funciones.length === 0) errores.push("Agrega al menos una fecha.");
   d.funciones.forEach((f, i) => {
     const n = d.funciones.length > 1 ? ` (función ${i + 1})` : "";
-    if (!FECHA.test(f.fecha)) errores.push(`Elige la fecha${n}.`);
+    if (!esFecha(f.fecha)) errores.push(`Elige la fecha${n}.`);
+    else if (f.fecha > sumarDias(hoy, 3 * 365)) errores.push(`Revisa el año de la fecha${n}: faltan más de 3 años.`);
+    else if ((f.fechaFin || f.fecha) < hoy && !fechasPrevias.includes(f.fecha)) {
+      errores.push(`La fecha${n} ya pasó (${formatearFecha(f.fechaFin || f.fecha)} de ${f.fecha.slice(0, 4)}): el evento no se vería en el sitio.`);
+    }
     if (f.hora && !HORA.test(f.hora)) errores.push(`La hora${n} debe ser como 21:00.`);
-    if (f.fechaFin && (!FECHA.test(f.fechaFin) || f.fechaFin < f.fecha)) errores.push(`La fecha de término${n} debe ser posterior a la de inicio.`);
+    if (f.fechaFin && (!esFecha(f.fechaFin) || f.fechaFin < f.fecha)) errores.push(`La fecha de término${n} debe ser posterior a la de inicio.`);
+    if (f.fecha && d.funciones.slice(0, i).some((o) => o.fecha === f.fecha && o.hora === f.hora)) errores.push(`La función ${i + 1} está repetida: misma fecha y hora que otra.`);
   });
   if (!limpio(d.lugar.nombre)) errores.push("Escribe el nombre del lugar.");
   validarLugar(d.lugar.region, d.lugar.comuna, d.lugar.direccion, errores);
   if (!d.gratis) {
-    const conPrecio = d.entradas.filter((e) => limpio(e.nombre) || limpio(e.precio));
+    const conPrecio = d.entradas;
     if (conPrecio.length === 0) errores.push("Agrega al menos un tipo de entrada con su precio, o marca el evento como gratis.");
     conPrecio.forEach((e, i) => {
       if (!limpio(e.nombre)) errores.push(`Ponle nombre a la entrada ${i + 1} (ej. "General").`);
-      if (monto(e.precio) == null) errores.push(`Escribe el precio de la entrada "${limpio(e.nombre) || i + 1}".`);
+      if (monto(e.precio) == null) errores.push(`Escribe el precio de la entrada "${limpio(e.nombre) || i + 1}" solo con números, ej. 15000 (máximo $${PRECIO_MAXIMO.toLocaleString("es-CL")}).`);
     });
+    if (conPrecio.length > 0 && conPrecio.every((e) => monto(e.precio) === 0)) errores.push("Todas las entradas cuestan $0: marca el evento como gratis.");
     if (new Set(conPrecio.map((e) => limpio(e.nombre).toLowerCase())).size < conPrecio.length) errores.push("Hay dos entradas con el mismo nombre.");
   }
-  if (!FORMAS_COMPRA.some((f) => f.id === d.formaCompra)) errores.push("Elige cómo se consiguen las entradas.");
-  if (d.formaCompra === "link" && !esLink(limpio(d.enlace))) errores.push("Escribe el link de compra completo (https://...).");
-  if (d.formaCompra === "contacto" && !limpio(d.contacto)) errores.push("Escribe el teléfono, WhatsApp o correo de contacto.");
-  if (d.formaCompra === "inscripcion" && !esLink(limpio(d.enlace)) && !limpio(d.contacto)) errores.push("Para la inscripción, escribe un link o un contacto.");
-  if (limpio(d.enlace) && !esLink(limpio(d.enlace))) errores.push("El link debe empezar con https://");
+  if (!formasCompra(d.gratis).some((f) => f.id === d.formaCompra)) errores.push("Elige cómo se consiguen las entradas.");
+  if (d.formaCompra === "link" && !esLink(d.enlace)) errores.push("Escribe el link de compra completo (https://...).");
+  if (d.formaCompra === "contacto" && !d.contacto) errores.push("Escribe el teléfono, WhatsApp o correo de contacto.");
+  if (d.formaCompra === "inscripcion") {
+    if (!d.enlace && !d.contacto) errores.push("Para la inscripción, escribe un link o un contacto.");
+    else if (d.enlace && !esLink(d.enlace)) errores.push("El link de inscripción debe empezar con https://");
+  }
   return errores;
+}
+
+const claveRecinto = (d: DatosEvento) => ({ nombre: limpio(d.lugar.nombre), comuna: ubicarComuna(d.lugar.comuna).comuna ?? d.lugar.comuna });
+
+// Si el lugar ya existe con otra dirección y lo usan otros eventos, devuelve esa
+// dirección: cambiarla acá la cambiaría en todos, así que se pregunta antes.
+export async function direccionCompartida(d: DatosEvento, grupo?: string): Promise<{ direccion: string; eventos: number } | null> {
+  const recinto = await prisma.recinto.findUnique({ where: { nombre_comuna: claveRecinto(d) } });
+  if (!recinto?.direccion || normalizar(recinto.direccion) === normalizar(limpio(d.lugar.direccion))) return null;
+  const eventos = await prisma.evento.count({
+    where: { recintoId: recinto.id, ...(grupo ? { NOT: delGrupo(grupo) } : {}) },
+  });
+  return eventos > 0 ? { direccion: recinto.direccion, eventos } : null;
 }
 
 const delGrupo = (grupo: string) => ({ fuenteId: FUENTE_MANUAL.id, idExterno: { startsWith: `${grupo}/` } });
@@ -109,23 +149,21 @@ const delGrupo = (grupo: string) => ({ fuenteId: FUENTE_MANUAL.id, idExterno: { 
 // Crea o reemplaza un evento manual (todas sus funciones). Devuelve el grupo.
 export async function guardarEvento(d: DatosEvento, grupoExistente?: string): Promise<string> {
   const grupo = grupoExistente ?? randomUUID().slice(0, 8);
-  const comuna = ubicarComuna(d.lugar.comuna).comuna ?? d.lugar.comuna;
 
   const entradas = d.gratis
     ? []
-    : d.entradas
-        .filter((e) => limpio(e.nombre) && monto(e.precio) != null)
-        .map((e) => ({ nombre: limpio(e.nombre), precio: monto(e.precio)!, total: monto(e.precio)!, agotado: e.agotado }));
-  const precios = entradas.map((e) => e.precio);
+    : d.entradas.map((e) => ({ nombre: limpio(e.nombre), precio: monto(e.precio)!, total: monto(e.precio)!, agotado: e.agotado }));
+  // Una entrada de $0 entre otras pagadas (ej. niños) no hace gratis el evento.
+  const precios = entradas.map((e) => e.precio).filter((p) => p > 0);
   const precioMin = d.gratis ? 0 : Math.min(...precios);
   const precioMax = d.gratis ? 0 : Math.max(...precios);
   const agotado = entradas.length > 0 && entradas.every((e) => e.agotado);
-  const enlace = limpio(d.enlace);
-  const url = (d.formaCompra === "link" || d.formaCompra === "inscripcion") && esLink(enlace) ? enlace : "";
   const ahora = new Date();
   // Nunca le toca a un scraper revisarlo.
   const nunca = new Date("2999-12-31T00:00:00Z");
 
+  // Pocas consultas sin importar cuántas funciones sean: la transacción tiene un
+  // límite de tiempo y en Netlify la base queda lejos del servidor.
   await prisma.$transaction(async (tx) => {
     await tx.fuente.upsert({
       where: { id: FUENTE_MANUAL.id },
@@ -133,9 +171,9 @@ export async function guardarEvento(d: DatosEvento, grupoExistente?: string): Pr
       create: { id: FUENTE_MANUAL.id, nombre: FUENTE_MANUAL.nombre, urlListado: "", activa: true, horasEntreListados: 24 },
     });
     const recinto = await tx.recinto.upsert({
-      where: { nombre_comuna: { nombre: limpio(d.lugar.nombre), comuna } },
+      where: { nombre_comuna: claveRecinto(d) },
       update: { direccion: limpio(d.lugar.direccion) },
-      create: { nombre: limpio(d.lugar.nombre), comuna, direccion: limpio(d.lugar.direccion) },
+      create: { ...claveRecinto(d), direccion: limpio(d.lugar.direccion) },
     });
 
     // Se reemplazan todas las funciones: así agregar o quitar fechas es simple.
@@ -143,40 +181,46 @@ export async function guardarEvento(d: DatosEvento, grupoExistente?: string): Pr
     await tx.evento.deleteMany({ where: delGrupo(grupo) });
 
     const funciones = [...d.funciones].sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
-    for (const [i, f] of funciones.entries()) {
-      await tx.evento.create({
-        data: {
-          fuenteId: FUENTE_MANUAL.id,
-          idExterno: `${grupo}/${i + 1}`,
-          nombre: limpio(d.nombre),
-          artista: oNulo(d.artista),
-          url,
-          imagenUrl: oNulo(d.imagenUrl),
-          categoria: d.categoria,
-          generoOriginal: d.categoria === CATEGORIA_MUSICA ? oNulo(d.genero) : null,
-          categoriaFuente: "manual",
-          descripcion: oNulo(d.descripcion),
-          fechaInicio: f.fecha,
-          fechaFin: limpio(f.fechaFin) || f.fecha,
-          hora: oNulo(f.hora),
-          recintoId: recinto.id,
-          precioBaseMin: precioMin,
-          precioTotalMin: precioMin,
-          precioTotalMax: precioMax,
-          moneda: "CLP",
-          agotado,
-          activo: d.visible,
-          primeraVezVistoEn: anteriores[0]?.primeraVezVistoEn ?? ahora,
-          ultimaVezVistoEn: ahora,
-          detalleActualizadoEn: ahora,
-          proximaRevisionDetalle: nunca,
-          sectores: { create: entradas },
-          manual: { create: { formaCompra: d.formaCompra, contacto: oNulo(d.contacto) } },
-        },
-      });
-    }
-  });
+    const creados = await tx.evento.createManyAndReturn({
+      select: { id: true },
+      data: funciones.map((f, i) => ({
+        fuenteId: FUENTE_MANUAL.id,
+        idExterno: `${grupo}/${i + 1}`,
+        nombre: limpio(d.nombre),
+        artista: oNulo(d.artista),
+        url: d.enlace,
+        imagenUrl: oNulo(d.imagenUrl),
+        categoria: d.categoria,
+        generoOriginal: oNulo(d.genero),
+        categoriaFuente: "manual",
+        descripcion: oNulo(d.descripcion),
+        fechaInicio: f.fecha,
+        fechaFin: limpio(f.fechaFin) || f.fecha,
+        hora: oNulo(f.hora),
+        recintoId: recinto.id,
+        precioBaseMin: precioMin,
+        precioTotalMin: precioMin,
+        precioTotalMax: precioMax,
+        moneda: "CLP",
+        agotado,
+        activo: d.visible,
+        primeraVezVistoEn: anteriores[0]?.primeraVezVistoEn ?? ahora,
+        ultimaVezVistoEn: ahora,
+        detalleActualizadoEn: ahora,
+        proximaRevisionDetalle: nunca,
+      })),
+    });
+    if (entradas.length) await tx.sector.createMany({ data: creados.flatMap(({ id }) => entradas.map((e) => ({ ...e, eventoId: id }))) });
+    await tx.eventoManual.createMany({ data: creados.map(({ id }) => ({ eventoId: id, formaCompra: d.formaCompra, contacto: oNulo(d.contacto) })) });
+  }, { timeout: 20_000, maxWait: 10_000 });
+  await borrarFotosSinUso();
   return grupo;
+}
+
+// Las fechas que ya tiene guardadas un evento manual.
+export async function fechasDeEvento(grupo: string): Promise<string[]> {
+  const fs = await prisma.evento.findMany({ where: delGrupo(grupo), select: { fechaInicio: true } });
+  return fs.map((f) => f.fechaInicio ?? "");
 }
 
 export async function listarEventosManuales() {
@@ -218,6 +262,8 @@ export async function leerEvento(grupo: string): Promise<DatosEvento | null> {
   if (fs.length === 0) return null;
   const e = fs[0];
   const lugar = ubicarComuna(e.recinto?.comuna);
+  const gratis = e.precioBaseMin === 0 && e.sectores.length === 0;
+  const forma = (e.manual?.formaCompra as FormaCompra) ?? "link";
   return {
     nombre: e.nombre,
     artista: e.artista ?? "",
@@ -227,11 +273,14 @@ export async function leerEvento(grupo: string): Promise<DatosEvento | null> {
     funciones: fs.map((f) => ({ fecha: f.fechaInicio ?? "", hora: f.hora ?? "", fechaFin: f.fechaFin && f.fechaFin !== f.fechaInicio ? f.fechaFin : "" })),
     lugar: { nombre: e.recinto?.nombre ?? "", region: lugar.region ?? "", comuna: lugar.comuna ?? "", direccion: e.recinto?.direccion ?? "" },
     imagenUrl: e.imagenUrl ?? "",
-    gratis: e.precioBaseMin === 0 && e.sectores.length === 0,
+    gratis,
     entradas: e.sectores
       .sort((a, b) => (a.precio ?? 0) - (b.precio ?? 0))
       .map((s) => ({ nombre: s.nombre, precio: String(s.precio ?? s.total ?? ""), agotado: Boolean(s.agotado) })),
-    formaCompra: (e.manual?.formaCompra as FormaCompra) ?? "link",
+    // Eventos guardados antes de separar las formas de gratis y pagado: la más parecida.
+    formaCompra: formasCompra(gratis).some((f) => f.id === forma)
+      ? forma
+      : !gratis ? "link" : pideEnlace(forma) || pideContacto(forma) ? "inscripcion" : "libre",
     enlace: e.url,
     contacto: e.manual?.contacto ?? "",
     visible: e.activo,
@@ -244,9 +293,15 @@ export async function cambiarVisibilidadEvento(grupo: string, visible: boolean) 
 
 export async function borrarEvento(grupo: string) {
   await prisma.evento.deleteMany({ where: delGrupo(grupo) });
+  await borrarFotosSinUso();
 }
 
 // ── Locales ─────────────────────────────────────────────────────────────
+
+// Sin música en vivo el formulario no muestra la programación ni la entrada.
+export function limpiarLocal(d: DatosLocal): DatosLocal {
+  return d.musicaEnVivo ? d : { ...d, entradaLiberada: false, programacion: [] };
+}
 
 export function validarLocal(d: DatosLocal): Errores {
   const errores: Errores = [];
@@ -285,7 +340,7 @@ function datosBar(d: DatosLocal) {
 }
 
 export async function guardarLocal(d: DatosLocal, id?: number): Promise<number> {
-  const programacion = d.musicaEnVivo ? d.programacion.map((s) => ({ dia: s.dia, evento: limpio(s.evento), hora: s.hora })) : [];
+  const programacion = d.programacion.map((s) => ({ dia: s.dia, evento: limpio(s.evento), hora: s.hora }));
   if (id == null) {
     const b = await prisma.bar.create({ data: { ...datosBar(d), programacion: { create: programacion } } });
     return b.id;
@@ -295,6 +350,7 @@ export async function guardarLocal(d: DatosLocal, id?: number): Promise<number> 
     // Al editar un local de ejemplo deja de ser ejemplo: ya tiene datos reales.
     prisma.bar.update({ where: { id }, data: { ...datosBar(d), esEjemplo: false, programacion: { create: programacion } } }),
   ]);
+  await borrarFotosSinUso();
   return id;
 }
 
@@ -346,7 +402,9 @@ export async function cambiarVisibilidadLocal(id: number, visible: boolean) {
 }
 
 export async function borrarLocal(id: number) {
-  await prisma.bar.delete({ where: { id } });
+  // deleteMany: si ya se borró en otra pestaña, no es un error.
+  await prisma.bar.deleteMany({ where: { id } });
+  await borrarFotosSinUso();
 }
 
 // Lugares ya usados (locales y recintos de eventos manuales), para no
@@ -370,11 +428,39 @@ export type LugarConocido = Awaited<ReturnType<typeof lugaresConocidos>>[number]
 
 export const TAMANO_MAXIMO_FOTO = 3 * 1024 * 1024;
 
+export function problemaFoto(archivo: File): string | null {
+  if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) return "La foto debe ser JPG, PNG o WebP.";
+  if (archivo.size > TAMANO_MAXIMO_FOTO) return "La foto pesa demasiado (máximo 3 MB).";
+  return null;
+}
+
 export async function guardarFoto(archivo: File): Promise<string> {
-  if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error("La foto debe ser JPG, PNG o WebP.");
-  if (archivo.size > TAMANO_MAXIMO_FOTO) throw new Error("La foto pesa demasiado (máximo 3 MB).");
-  const img = await prisma.imagen.create({ data: { tipo: archivo.type, datos: new Uint8Array(await archivo.arrayBuffer()) } });
+  const datos = new Uint8Array(await archivo.arrayBuffer());
+  // Número al azar y no correlativo: los navegadores guardan cada foto un año
+  // según su número, así que un número nunca se debe volver a usar (la copia
+  // diaria a staging reinicia los contadores).
+  const img = await prisma.imagen.create({ data: { id: randomInt(1, 2 ** 31 - 1), tipo: archivo.type, datos } });
   return `/imagenes/${img.id}`;
+}
+
+// Borra las fotos que ya no usa ningún evento ni local. Se espera un día, por si
+// alguien la acaba de subir y todavía no guarda el formulario. Si falla no
+// importa: queda para la próxima vez.
+async function borrarFotosSinUso() {
+  try {
+    const ayer = new Date(Date.now() - 86_400_000);
+    const viejas = await prisma.imagen.findMany({ where: { creadoEn: { lt: ayer } }, select: { id: true } });
+    if (viejas.length === 0) return;
+    const urls = viejas.map((i) => `/imagenes/${i.id}`);
+    const [eventos, bares] = await Promise.all([
+      prisma.evento.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
+      prisma.bar.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
+    ]);
+    const enUso = new Set([...eventos, ...bares].map((x) => x.imagenUrl));
+    await prisma.imagen.deleteMany({ where: { id: { in: viejas.filter((i) => !enUso.has(`/imagenes/${i.id}`)).map((i) => i.id) } } });
+  } catch (err) {
+    console.error("[panel] No se pudieron borrar las fotos sin uso:", err);
+  }
 }
 
 // ── Fuentes ─────────────────────────────────────────────────────────────
@@ -388,7 +474,7 @@ export async function guardarFuente(id: string, datos: { activa: boolean; horasE
   if (datos.diasDelMes) {
     const lista = datos.diasDelMes.split(/[,\s]+/).filter(Boolean).map(Number);
     if (lista.some((n) => !Number.isInteger(n) || n < 1 || n > 31)) errores.push("Los días del mes deben ser números del 1 al 31, separados por coma.");
-    dias = [...new Set(lista)].sort((a, b) => a - b).join(",");
+    dias = [...new Set(lista)].sort((a, b) => a - b).join(",") || null;
   }
   if (errores.length) return errores;
   await prisma.fuente.update({ where: { id }, data: { activa: datos.activa, horasEntreListados: datos.horasEntreListados, diasDelMes: dias } });

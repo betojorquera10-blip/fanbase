@@ -2,21 +2,36 @@
 
 // Acciones del panel de administración. Cada una revisa el link secreto y la
 // sesión: una acción se puede llamar directamente, sin pasar por la página.
+// Ninguna lanza errores hacia la pantalla: los devuelve como texto, para que no
+// se pierda lo escrito (en producción Next oculta el mensaje de los que se lanzan).
 
 import { redirect } from "next/navigation";
 import { updateTag } from "next/cache";
-import { revisarSesion, salir } from "@/lib/admin/sesion";
+import { haySesion, salir } from "@/lib/admin/sesion";
 import {
-  borrarEvento, borrarLocal, cambiarVisibilidadEvento, cambiarVisibilidadLocal, guardarEvento, guardarFoto, guardarFuente,
-  guardarLocal, validarEvento, validarLocal, type DatosEvento, type DatosLocal, type Errores,
+  borrarEvento, borrarLocal, cambiarVisibilidadEvento, cambiarVisibilidadLocal, direccionCompartida, fechasDeEvento, guardarEvento,
+  guardarFoto, guardarFuente, guardarLocal, leerLocal, limpiarEvento, limpiarLocal, problemaFoto, validarEvento, validarLocal,
+  type DatosEvento, type DatosLocal, type Errores,
 } from "@/lib/admin/manuales";
 
 export interface Estado {
   errores: Errores;
   ok?: string;
+  ir?: string; // a qué pantalla pasar después de guardar
+  confirmar?: { direccion: string; eventos: number }; // ver direccionCompartida
 }
 
-const revisar = revisarSesion;
+const SIN_SESION = "Tu sesión terminó. Abre el panel en otra pestaña, ingresa de nuevo y vuelve a intentarlo aquí: lo que escribiste no se pierde.";
+
+async function conSesion(clave: string, accion: () => Promise<Estado>): Promise<Estado> {
+  try {
+    if (!(await haySesion(clave))) return { errores: [SIN_SESION] };
+    return await accion();
+  } catch (err) {
+    console.error("[panel]", err);
+    return { errores: ["No se pudo completar por un error del servidor o de la base de datos. Intenta de nuevo en un momento."] };
+  }
+}
 
 export async function salirAccion(clave: string) {
   await salir();
@@ -24,87 +39,92 @@ export async function salirAccion(clave: string) {
 }
 
 // El sitio guarda la cartelera unos minutos; tras un cambio se refresca al tiro.
-const refrescarSitio = () => updateTag("cartelera");
-
-function leerJson<T>(formData: FormData): T | null {
-  try {
-    return JSON.parse(String(formData.get("datos") ?? "")) as T;
-  } catch {
-    return null;
-  }
+function listo(resto: Omit<Estado, "errores"> = {}): Estado {
+  updateTag("cartelera");
+  return { errores: [], ...resto };
 }
 
 // ── Eventos ──
 
-export async function guardarEventoAccion(clave: string, grupo: string | null, _previo: Estado, formData: FormData): Promise<Estado> {
-  await revisar(clave);
-  const datos = leerJson<DatosEvento>(formData);
-  if (!datos) return { errores: ["No se pudo leer el formulario. Recarga la página e intenta de nuevo."] };
-  const errores = validarEvento(datos);
-  if (errores.length) return { errores };
-  await guardarEvento(datos, grupo ?? undefined);
-  refrescarSitio();
-  redirect(`/admin/${clave}/eventos?listo=${grupo ? "editado" : "creado"}`);
+export async function guardarEventoAccion(clave: string, grupo: string | null, escrito: DatosEvento, cambiarDireccion: boolean): Promise<Estado> {
+  return conSesion(clave, async () => {
+    const datos = limpiarEvento(escrito);
+    const errores = validarEvento(datos, grupo ? await fechasDeEvento(grupo) : []);
+    if (errores.length) return { errores };
+    if (!cambiarDireccion) {
+      const confirmar = await direccionCompartida(datos, grupo ?? undefined);
+      if (confirmar) return { errores: [], confirmar };
+    }
+    await guardarEvento(datos, grupo ?? undefined);
+    return listo({ ir: `/admin/${clave}/eventos?listo=${grupo ? "editado" : "creado"}` });
+  });
 }
 
-export async function visibilidadEventoAccion(clave: string, grupo: string, visible: boolean) {
-  await revisar(clave);
-  await cambiarVisibilidadEvento(grupo, visible);
-  refrescarSitio();
+export async function visibilidadEventoAccion(clave: string, grupo: string, visible: boolean): Promise<Estado> {
+  return conSesion(clave, async () => {
+    await cambiarVisibilidadEvento(grupo, visible);
+    return listo();
+  });
 }
 
-export async function borrarEventoAccion(clave: string, grupo: string) {
-  await revisar(clave);
-  await borrarEvento(grupo);
-  refrescarSitio();
+export async function borrarEventoAccion(clave: string, grupo: string): Promise<Estado> {
+  return conSesion(clave, async () => {
+    await borrarEvento(grupo);
+    return listo();
+  });
 }
 
 // ── Locales ──
 
-export async function guardarLocalAccion(clave: string, id: number | null, _previo: Estado, formData: FormData): Promise<Estado> {
-  await revisar(clave);
-  const datos = leerJson<DatosLocal>(formData);
-  if (!datos) return { errores: ["No se pudo leer el formulario. Recarga la página e intenta de nuevo."] };
-  const errores = validarLocal(datos);
-  if (errores.length) return { errores };
-  await guardarLocal(datos, id ?? undefined);
-  refrescarSitio();
-  redirect(`/admin/${clave}/locales?listo=${id ? "editado" : "creado"}`);
+export async function guardarLocalAccion(clave: string, id: number | null, escrito: DatosLocal): Promise<Estado> {
+  return conSesion(clave, async () => {
+    const datos = limpiarLocal(escrito);
+    const errores = validarLocal(datos);
+    if (errores.length) return { errores };
+    if (id != null && !(await leerLocal(id))) return { errores: ["Este local ya no existe: alguien lo borró. Para publicarlo, créalo como local nuevo."] };
+    await guardarLocal(datos, id ?? undefined);
+    return listo({ ir: `/admin/${clave}/locales?listo=${id ? "editado" : "creado"}` });
+  });
 }
 
-export async function visibilidadLocalAccion(clave: string, id: number, visible: boolean) {
-  await revisar(clave);
-  await cambiarVisibilidadLocal(id, visible);
-  refrescarSitio();
+export async function visibilidadLocalAccion(clave: string, id: number, visible: boolean): Promise<Estado> {
+  return conSesion(clave, async () => {
+    await cambiarVisibilidadLocal(id, visible);
+    return listo();
+  });
 }
 
-export async function borrarLocalAccion(clave: string, id: number) {
-  await revisar(clave);
-  await borrarLocal(id);
-  refrescarSitio();
+export async function borrarLocalAccion(clave: string, id: number): Promise<Estado> {
+  return conSesion(clave, async () => {
+    await borrarLocal(id);
+    return listo();
+  });
 }
 
 // ── Fotos ──
 
 export async function subirFotoAccion(clave: string, formData: FormData): Promise<{ url?: string; error?: string }> {
-  await revisar(clave);
-  const archivo = formData.get("foto");
-  if (!(archivo instanceof File) || archivo.size === 0) return { error: "No llegó ninguna foto." };
-  try {
-    return { url: await guardarFoto(archivo) };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : "No se pudo guardar la foto." };
-  }
+  let url: string | undefined;
+  const r = await conSesion(clave, async () => {
+    const archivo = formData.get("foto");
+    if (!(archivo instanceof File) || archivo.size === 0) return { errores: ["No llegó ninguna foto."] };
+    const problema = problemaFoto(archivo);
+    if (problema) return { errores: [problema] };
+    url = await guardarFoto(archivo);
+    return { errores: [] };
+  });
+  return { url, error: r.errores[0] };
 }
 
 // ── Fuentes ──
 
-export async function guardarFuenteAccion(clave: string, id: string, _previo: Estado, formData: FormData): Promise<Estado> {
-  await revisar(clave);
-  const errores = await guardarFuente(id, {
-    activa: formData.get("activa") === "on",
-    horasEntreListados: Number(formData.get("horas")),
-    diasDelMes: String(formData.get("dias") ?? "").trim() || null,
+export async function guardarFuenteAccion(clave: string, id: string, formData: FormData): Promise<Estado> {
+  return conSesion(clave, async () => {
+    const errores = await guardarFuente(id, {
+      activa: formData.get("activa") === "on",
+      horasEntreListados: Number(formData.get("horas")),
+      diasDelMes: String(formData.get("dias") ?? "").trim() || null,
+    });
+    return errores.length ? { errores } : { errores: [], ok: "Guardado" };
   });
-  return errores.length ? { errores } : { errores: [], ok: "Guardado" };
 }

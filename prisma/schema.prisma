@@ -277,7 +277,8 @@ model EventoManual {
   eventoId      Int      @id @map("evento_id")
   evento        Evento   @relation(fields: [eventoId], references: [id], onDelete: Cascade)
   // "link" (compra en un sitio) | "contacto" (teléfono, WhatsApp o correo) |
-  // "puerta" (venta en la puerta) | "inscripcion" (gratis con inscripción)
+  // "puerta" (venta en la puerta) | "libre" (gratis, sin inscripción) |
+  // "inscripcion" (gratis con inscripción)
   formaCompra   String   @map("forma_compra")
   contacto      String?
   creadoEn      DateTime @default(now()) @map("creado_en")

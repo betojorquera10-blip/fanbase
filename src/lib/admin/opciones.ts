@@ -13,13 +13,20 @@ export const CATEGORIAS = [
   "Ferias y festivales", "Infantil", "Gastronomía", "Otros",
 ];
 
-export const FORMAS_COMPRA = [
-  { id: "link", nombre: "Compra en un sitio web (link)" },
-  { id: "contacto", nombre: "Por teléfono, WhatsApp o correo" },
-  { id: "puerta", nombre: "Venta en la puerta" },
-  { id: "inscripcion", nombre: "Gratis con inscripción" },
+const FORMAS_COMPRA = [
+  { id: "link", nombre: "Compra en un sitio web (link)", gratis: false },
+  { id: "contacto", nombre: "Por teléfono, WhatsApp o correo", gratis: false },
+  { id: "puerta", nombre: "Venta en la puerta", gratis: false },
+  { id: "libre", nombre: "Entrada libre, sin inscripción", gratis: true },
+  { id: "inscripcion", nombre: "Gratis con inscripción", gratis: true },
 ] as const;
 export type FormaCompra = (typeof FORMAS_COMPRA)[number]["id"];
+
+// Las formas que corresponden a un evento gratis o pagado. La primera es la que
+// queda elegida al marcar o desmarcar "Evento gratis".
+export const formasCompra = (gratis: boolean) => FORMAS_COMPRA.filter((f) => f.gratis === gratis);
+export const pideEnlace = (forma: FormaCompra) => forma === "link" || forma === "inscripcion";
+export const pideContacto = (forma: FormaCompra) => forma === "contacto" || forma === "inscripcion";
 
 export const TIPOS_LOCAL = [
   { id: "bar", nombre: "Bar" },

@@ -56,12 +56,9 @@ export async function exigirSesion(clave: string): Promise<UsuarioAdmin> {
   return usuario;
 }
 
-// Para las acciones: falla sin mostrar nada.
-export async function revisarSesion(clave: string): Promise<UsuarioAdmin> {
-  if (!claveValida(clave)) throw new Error("Link de administración no válido.");
-  const usuario = await usuarioActual();
-  if (!usuario) throw new Error("Tu sesión terminó. Recarga la página e ingresa de nuevo.");
-  return usuario;
+// Para las acciones: no redirige, para que no se pierda lo escrito en el formulario.
+export async function haySesion(clave: string): Promise<boolean> {
+  return claveValida(clave) && (await usuarioActual()) !== null;
 }
 
 export type ResultadoIngreso = { ok: true } | { ok: false; error: string };
