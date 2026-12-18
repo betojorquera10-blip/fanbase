@@ -13,6 +13,10 @@ import {
   guardarFoto, guardarFuente, guardarLocal, leerLocal, limpiarEvento, limpiarLocal, problemaFoto, validarEvento, validarLocal,
   type DatosEvento, type DatosLocal, type Errores,
 } from "@/lib/admin/manuales";
+import {
+  borrarArtista, buscarEventosParaVincular, cambiarVisibilidadArtista, existeArtista, guardarArtista, limpiarArtista, validarArtista,
+  vincularEvento, type DatosArtista, type EventoVinculado,
+} from "@/lib/admin/artistas";
 
 export interface Estado {
   errores: Errores;
@@ -50,6 +54,7 @@ export async function guardarEventoAccion(clave: string, grupo: string | null, e
   return conSesion(clave, async () => {
     const datos = limpiarEvento(escrito);
     const errores = validarEvento(datos, grupo ? await fechasDeEvento(grupo) : []);
+    if (datos.artistaId != null && !(await existeArtista(datos.artistaId))) errores.push("El artista elegido ya no existe: alguien lo borró. Elige otro o «Ninguno».");
     if (errores.length) return { errores };
     if (!cambiarDireccion) {
       const confirmar = await direccionCompartida(datos, grupo ?? undefined);
@@ -97,6 +102,52 @@ export async function visibilidadLocalAccion(clave: string, id: number, visible:
 export async function borrarLocalAccion(clave: string, id: number): Promise<Estado> {
   return conSesion(clave, async () => {
     await borrarLocal(id);
+    return listo();
+  });
+}
+
+// ── Artistas ──
+
+export async function guardarArtistaAccion(clave: string, id: number | null, escrito: DatosArtista): Promise<Estado> {
+  return conSesion(clave, async () => {
+    const datos = limpiarArtista(escrito);
+    const errores = validarArtista(datos);
+    if (errores.length) return { errores };
+    if (id != null && !(await existeArtista(id))) return { errores: ["Este artista ya no existe: alguien lo borró. Para publicarlo, créalo como artista nuevo."] };
+    const nuevo = await guardarArtista(datos, id ?? undefined);
+    // Al crearlo se sigue editando: ahí se vinculan sus conciertos.
+    return listo({ ir: id ? `/admin/${clave}/artistas?listo=editado` : `/admin/${clave}/artistas/${nuevo}?listo=creado` });
+  });
+}
+
+export async function visibilidadArtistaAccion(clave: string, id: number, visible: boolean): Promise<Estado> {
+  return conSesion(clave, async () => {
+    await cambiarVisibilidadArtista(id, visible);
+    return listo();
+  });
+}
+
+export async function borrarArtistaAccion(clave: string, id: number): Promise<Estado> {
+  return conSesion(clave, async () => {
+    await borrarArtista(id);
+    return listo();
+  });
+}
+
+export async function buscarEventosAccion(clave: string, artistaId: number, texto: string): Promise<{ eventos: EventoVinculado[]; error?: string }> {
+  let eventos: EventoVinculado[] = [];
+  const r = await conSesion(clave, async () => {
+    eventos = await buscarEventosParaVincular(artistaId, texto);
+    return { errores: [] };
+  });
+  return { eventos, error: r.errores[0] };
+}
+
+// artistaId null: suelta el evento del artista.
+export async function vincularEventoAccion(clave: string, eventoId: number, artistaId: number | null): Promise<Estado> {
+  return conSesion(clave, async () => {
+    if (artistaId != null && !(await existeArtista(artistaId))) return { errores: ["Este artista ya no existe."] };
+    await vincularEvento(eventoId, artistaId);
     return listo();
   });
 }

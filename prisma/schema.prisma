@@ -6,7 +6,8 @@
 //     ejecuciones_scraper.
 //   - MANUALES, las llena el equipo desde el panel de administración
 //     (/admin/<link secreto>): bares, bares_programacion, eventos_manuales,
-//     imagenes. Los eventos cargados a mano viven en `eventos` (fuente
+//     imagenes, artistas, artistas_medios, artistas_historial. Los eventos
+//     cargados a mano viven en `eventos` (fuente
 //     "fanbase") para que el sitio los trate igual que los demás; lo que
 //     solo tienen ellos (cómo comprar) va en eventos_manuales.
 //
@@ -137,10 +138,17 @@ model Evento {
   sectores Sector[]
   manual   EventoManual?
 
+  // Ficha del artista (panel → Artistas). Opcional: la mayoría de los eventos
+  // no la tiene. Los scrapers no tocan este campo, así que un evento de una
+  // ticketera vinculado a mano sigue vinculado.
+  fichaArtistaId Int?     @map("artista_id")
+  fichaArtista   Artista? @relation(fields: [fichaArtistaId], references: [id], onDelete: SetNull)
+
   @@unique([fuenteId, idExterno])
   @@index([fechaInicio])
   @@index([categoria])
   @@index([activo, proximaRevisionDetalle])
+  @@index([fichaArtistaId])
   @@map("eventos")
 }
 
@@ -284,6 +292,70 @@ model EventoManual {
   creadoEn      DateTime @default(now()) @map("creado_en")
 
   @@map("eventos_manuales")
+}
+
+// ── Artistas por descubrir ─────────────────────────────────────────────────
+
+// Ficha de un artista o banda nueva, cargada desde el panel. Se ve en
+// /artistas/<slug> y como tarjeta en la portada ("Artistas por descubrir").
+model Artista {
+  id            Int      @id @default(autoincrement())
+  // Parte final de la dirección de la ficha ("los-del-barrio"). Se arma con el
+  // nombre al crearla y no cambia después, para no romper links compartidos.
+  slug          String   @unique
+  nombre        String
+  estilos       String[] // ["Rock", "Indie"]
+  comuna        String
+  frase         String? // frase corta para la tarjeta: "Rock porteño con bronces"
+  propuesta     String? // presentación larga: quiénes son, qué tocan, formatos
+  imagenUrl     String?  @map("imagen_url")
+  instagram     String?
+  spotify       String?
+  youtube       String?
+  tiktok        String?
+  sitioWeb      String?  @map("sitio_web")
+  contacto      String? // para contratarlos: teléfono, WhatsApp o correo
+  // Cuánto cobra por evento (cumpleaños, matrimonios, fiestas): una o varias
+  // opciones de TARIFAS (src/lib/artistas-comun.ts), ej. ["sin-costo", "300-500"].
+  tarifas       String[] @default([])
+  activo        Boolean  @default(true) // false = no se muestra en el sitio
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en")
+
+  medios    ArtistaMedio[]
+  historial ArtistaHistorial[]
+  eventos   Evento[]
+
+  @@map("artistas")
+}
+
+// Galería de la ficha: fotos subidas al panel y videos de YouTube.
+model ArtistaMedio {
+  id        Int     @id @default(autoincrement())
+  artistaId Int     @map("artista_id")
+  artista   Artista @relation(fields: [artistaId], references: [id], onDelete: Cascade)
+  tipo      String // "foto" | "video"
+  url       String // foto: /imagenes/<id>; video: link de YouTube
+  orden     Int     @default(0)
+
+  @@index([artistaId])
+  @@map("artistas_medios")
+}
+
+// Conciertos pasados que no están en la cartelera (los anteriores a FanBase),
+// con una foto del show. Los eventos vinculados que ya pasaron se suman solos.
+model ArtistaHistorial {
+  id          Int     @id @default(autoincrement())
+  artistaId   Int     @map("artista_id")
+  artista     Artista @relation(fields: [artistaId], references: [id], onDelete: Cascade)
+  fecha       String // "YYYY-MM-DD"
+  lugar       String
+  comuna      String?
+  descripcion String?
+  imagenUrl   String? @map("imagen_url")
+
+  @@index([artistaId])
+  @@map("artistas_historial")
 }
 
 // Fotos subidas desde el panel (afiches de eventos y fotos de locales). Se

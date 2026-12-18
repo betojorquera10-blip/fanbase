@@ -17,6 +17,7 @@ interface Props {
   grupo: string | null;
   generos: string[];
   lugares: LugarConocido[];
+  artistas: { id: number; nombre: string }[];
 }
 
 // Next conserva las pantallas al navegar: sin la key, «+ Nuevo evento» se abriría
@@ -25,7 +26,7 @@ export function FormularioEvento(props: Props) {
   return <Formulario key={useRouter().bfcacheId} {...props} />;
 }
 
-function Formulario({ inicial, grupo, generos, lugares }: Props) {
+function Formulario({ inicial, grupo, generos, lugares, artistas }: Props) {
   const clave = useClave();
   const [d, setD] = useState<DatosEvento>(inicial);
   const { estado, pendiente, enviar } = useEnvio();
@@ -70,6 +71,24 @@ function Formulario({ inicial, grupo, generos, lugares }: Props) {
             <span>Artista, elenco u organizador</span>
             <input value={d.artista} onChange={(ev) => cambiar({ artista: ev.target.value })} placeholder="Opcional" />
           </label>
+          {artistas.length > 0 && (
+            <label className="adm-campo adm-ancho">
+              <span>Ficha de artista (panel → Artistas)</span>
+              <select
+                value={d.artistaId ?? ""}
+                onChange={(ev) => {
+                  const artistaId = ev.target.value ? Number(ev.target.value) : null;
+                  const nombre = artistas.find((a) => a.id === artistaId)?.nombre;
+                  // Si el campo de artista está vacío, se llena con el nombre de la ficha.
+                  cambiar({ artistaId, ...(nombre && !d.artista.trim() ? { artista: nombre } : {}) });
+                }}
+              >
+                <option value="">Ninguna</option>
+                {artistas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+              </select>
+              <small className="muted">El evento muestra «Conoce al artista» y aparece en su ficha.</small>
+            </label>
+          )}
           <label className="adm-campo adm-ancho">
             <span>Descripción</span>
             <textarea

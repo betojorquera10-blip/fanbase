@@ -14,8 +14,9 @@ import { Client } from "pg";
 // scraper se copian para que el panel de administración de staging muestre
 // las de producción (en staging no se scrapea).
 const TABLAS = [
-  "fuentes", "reglas_frecuencia", "recintos", "paginas_fuente", "eventos", "sectores",
+  "fuentes", "reglas_frecuencia", "recintos", "artistas", "paginas_fuente", "eventos", "sectores",
   "bares", "bares_programacion", "eventos_manuales", "ejecuciones_scraper",
+  "artistas_medios", "artistas_historial",
 ];
 // Las fotos del panel no se vuelven a copiar todos los días (pesan): su número
 // nunca se reutiliza, así que basta con agregar las que faltan en staging y
@@ -50,13 +51,14 @@ async function main() {
   try {
     await destino.query("begin");
     // Se vacía staging entero (en una transacción: si algo falla, queda como estaba).
-    // (Una tabla nueva que todavía no existe en alguna de las dos bases se salta.)
+    // (Una tabla nueva que todavía no existe en alguna de las dos bases se salta,
+    // y no se vacía: así lo que se está probando en staging no se borra.)
     const aVaciar: string[] = [];
-    for (const t of TABLAS) if (await existe(destino, t)) aVaciar.push(t);
+    for (const t of TABLAS) if ((await existe(destino, t)) && (await existe(origen, t))) aVaciar.push(t);
     await destino.query(`truncate ${aVaciar.map((t) => `"${t}"`).join(", ")} restart identity cascade`);
 
     for (const tabla of TABLAS) {
-      if (!aVaciar.includes(tabla) || !(await existe(origen, tabla))) {
+      if (!aVaciar.includes(tabla)) {
         console.log(`  ${tabla.padEnd(20)} (no existe en ambas bases, se salta)`);
         continue;
       }

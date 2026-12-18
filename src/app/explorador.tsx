@@ -1,12 +1,15 @@
 "use client";
 
-// Portada de FanBase: buscador, filtros y tarjetas de conciertos, arte y
-// cultura, y locales (bares, restaurantes y comida). Diseño basado en la maqueta diseno/fanbase_0_1.html.
+// Portada de FanBase: buscador, filtros y tarjetas de conciertos, artistas por
+// descubrir, arte y cultura, y locales (bares, restaurantes y comida). Diseño basado en la maqueta diseno/fanbase_0_1.html.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import type { EventoEncontrado } from "@/lib/eventos";
 import type { Bar } from "@/lib/bares";
+import type { ArtistaPortada } from "@/lib/artistas";
+import { enlaceContacto, nombresTarifas, TARIFAS } from "@/lib/artistas-comun";
 import { DIAS_SEMANA, diaSemanaDe, nombreDia, type DiaSemana } from "@/lib/dias";
 import { CATEGORIA_MUSICA, type TipoEvento } from "@/lib/categorias";
 import { formatearFecha, hoyEnChile, normalizar, proximoFinDeSemana, sumarDias } from "@/lib/fechas";
@@ -15,13 +18,14 @@ import { nombreTipoLocal } from "@/lib/admin/opciones";
 import { calzaPrecio, hayRango, sectorEnRango, type RangoPrecio } from "@/lib/precios";
 import { ORDEN_REGIONES, ubicarComuna } from "@/lib/regiones";
 
-type Vista = "todo" | "conciertos" | "bares";
+type Vista = "todo" | "conciertos" | "artistas" | "bares";
 type FiltroFecha = "todo" | "hoy" | "semana" | "finde";
 type Seleccion = { tipo: "evento"; item: EventoEncontrado; funciones: EventoEncontrado[] } | { tipo: "bar"; item: Bar } | null;
 
 const VISTAS: { id: Vista; nombre: string }[] = [
   { id: "todo", nombre: "Inicio" },
   { id: "conciertos", nombre: "Conciertos" },
+  { id: "artistas", nombre: "Artistas" },
   { id: "bares", nombre: "Locales" },
 ];
 
@@ -88,7 +92,7 @@ const resultados = (n: number) => `${n} resultado${n === 1 ? "" : "s"}`;
 const ordenAlfabetico = (lista: (string | null | undefined)[]) =>
   [...new Set(lista)].filter((x): x is string => Boolean(x)).sort((a, b) => a.localeCompare(b, "es"));
 
-export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncontrado[]; bares: Bar[] }) {
+export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: EventoEncontrado[]; bares: Bar[]; artistas: ArtistaPortada[] }) {
   // La página puede venir guardada de hace horas: lo que ya pasó no se muestra.
   const hoyReal = useHoy();
   const eventos = useMemo(
@@ -106,6 +110,8 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
   const [rangoId, setRangoId] = useState("");
   const [montoMin, setMontoMin] = useState("");
   const [montoMax, setMontoMax] = useState("");
+  // Tarifa por evento de los artistas: en la vista Artistas reemplaza al filtro de precio de entradas.
+  const [tarifa, setTarifa] = useState("");
   // "Solo gratis" manda sobre el rango de precio.
   const rangoPrecio: RangoPrecio = soloGratis
     ? {}
@@ -117,9 +123,29 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
   const [filtroFecha, setFiltroFecha] = useState<{ id: FiltroFecha; hoy: string }>({ id: "todo", hoy: "" });
   const [seleccion, setSeleccion] = useState<Seleccion>(null);
 
+  // La ficha de un artista enlaza a sus conciertos con /?evento=<id>: se abre ese evento.
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("evento"));
+    if (!id) return;
+    const funciones = agruparFunciones(eventos).find((g) => g.some((e) => e.id === id));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- se lee la dirección una vez, al abrir la página en el navegador
+    if (funciones) setSeleccion({ tipo: "evento", item: funciones[0], funciones });
+    // Solo al abrir la página: después la cartelera no cambia.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  function cerrarDetalle() {
+    setSeleccion(null);
+    // Que al recargar no se vuelva a abrir el evento que venía en la dirección.
+    if (window.location.search.includes("evento=")) window.history.replaceState(null, "", window.location.pathname);
+  }
+
   const generosMusica = useMemo(
-    () => ordenAlfabetico([...eventos.filter(esMusica).map((e) => e.genero), ...bares.filter((b) => b.musicaEnVivo).map((b) => b.genero)]),
-    [eventos, bares],
+    () => ordenAlfabetico([
+      ...eventos.filter(esMusica).map((e) => e.genero),
+      ...bares.filter((b) => b.musicaEnVivo).map((b) => b.genero),
+      ...artistas.flatMap((a) => a.estilos),
+    ]),
+    [eventos, bares, artistas],
   );
   // Tipos de cocina de los locales sin música (van con "No música").
   const cocinas = useMemo(() => ordenAlfabetico(bares.filter((b) => !b.musicaEnVivo).map((b) => b.genero)), [bares]);
@@ -129,8 +155,12 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
   );
   // Comuna y región de cada lugar (eventos y bares), con el nombre de comuna unificado.
   const lugares = useMemo(
-    () => [...eventos.map((e) => ({ comuna: e.recinto?.comuna ?? null, region: e.recinto?.region ?? null })), ...bares.map((b) => ubicarComuna(b.comuna))],
-    [eventos, bares],
+    () => [
+      ...eventos.map((e) => ({ comuna: e.recinto?.comuna ?? null, region: e.recinto?.region ?? null })),
+      ...bares.map((b) => ubicarComuna(b.comuna)),
+      ...artistas.map((a) => ({ comuna: a.comuna, region: a.region })),
+    ],
+    [eventos, bares, artistas],
   );
   // Solo las regiones que tienen algo, de norte a sur.
   const regiones = useMemo(() => ORDEN_REGIONES.filter((r) => lugares.some((l) => l.region === r)), [lugares]);
@@ -190,9 +220,31 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
   });
   const hayEjemplos = baresFiltrados.some((b) => b.esEjemplo);
 
+  // Artistas por descubrir. "Solo gratis" deja a los que tocan sin costo. En la
+  // vista Artistas el precio es su tarifa por evento; en Inicio, el rango es de
+  // entradas y no aplica a los artistas (no aparecen). Con un filtro de fecha,
+  // solo los que tocan en esas fechas.
+  const enVistaArtistas = vista === "artistas";
+  const artistasFiltrados = !enVistaArtistas && hayRango(rangoPrecio) ? [] : artistas.filter((a) => {
+    if (soloGratis && !a.tarifas.includes("sin-costo")) return false;
+    if (enVistaArtistas && tarifa && !a.tarifas.includes(tarifa)) return false;
+    const contenido = [a.nombre, a.frase, a.comuna, ...a.estilos].filter(Boolean).join(" ");
+    if (busqueda && !normalizar(contenido).includes(busqueda)) return false;
+    if (genero && !a.estilos.includes(genero)) return false;
+    if (region && a.region !== region) return false;
+    if (comuna && a.comuna !== comuna) return false;
+    const { id, hoy } = filtroFecha;
+    if (id === "todo") return true;
+    const rango =
+      id === "hoy" ? { desde: hoy, hasta: hoy } :
+      id === "semana" ? { desde: hoy, hasta: sumarDias(hoy, 7) } :
+      proximoFinDeSemana(hoy);
+    return a.conciertos.some((c) => c.desde <= rango.hasta && c.hasta >= rango.desde);
+  });
+
   // Al cambiar cualquier filtro, las secciones vuelven a mostrar solo las primeras tarjetas.
-  const claveFiltros = [tipo, texto, genero, region, comuna, soloGratis, rangoId, montoMin, montoMax, filtroFecha.id].join("|");
-  const hayFiltros = vista !== "todo" || claveFiltros !== ["todos", "", "", "", "", false, "", "", "", "todo"].join("|");
+  const claveFiltros = [tipo, texto, genero, region, comuna, soloGratis, rangoId, montoMin, montoMax, tarifa, filtroFecha.id].join("|");
+  const hayFiltros = vista !== "todo" || claveFiltros !== ["todos", "", "", "", "", false, "", "", "", "", "todo"].join("|");
 
   // Vuelve todo a como estaba al abrir la página, para empezar una búsqueda nueva.
   function limpiarFiltros() {
@@ -206,6 +258,7 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
     setRangoId("");
     setMontoMin("");
     setMontoMax("");
+    setTarifa("");
     setFiltroFecha({ id: "todo", hoy: "" });
   }
 
@@ -215,19 +268,25 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
     if (comuna && nueva && !lugares.some((l) => l.comuna === comuna && l.region === nueva)) setComuna("");
   }
 
+  // Inicio muestra todo lo que calza con la búsqueda; cada otra vista, solo lo suyo.
   const verMusica = tipo !== "otros";
+  const verArtistas = verMusica && (vista === "artistas" || (vista === "todo" && artistas.length > 0));
+  const verConciertos = verMusica && (vista === "todo" || vista === "conciertos");
   const verCultura = tipo !== "musica" && vista === "todo";
+  const verBares = vista === "todo" || vista === "bares";
 
   function cambiarVista(nueva: Vista) {
     setVista(nueva);
-    // Conciertos es música: si estaba en "No música", se pasa a "Todo".
-    if (nueva === "conciertos" && tipo === "otros") setTipo("todos");
+    // La tarifa solo se elige (y se ve) en la vista Artistas: al salir se suelta.
+    if (nueva !== "artistas") setTarifa("");
+    // Conciertos y artistas son música: si estaba en "No música", se pasa a "Todo".
+    if ((nueva === "conciertos" || nueva === "artistas") && tipo === "otros") setTipo("todos");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function cambiarTipo(nuevo: TipoEvento) {
     setTipo(nuevo);
-    if (nuevo === "otros" && vista === "conciertos") setVista("todo");
+    if (nuevo === "otros" && (vista === "conciertos" || vista === "artistas")) setVista("todo");
     // El género elegido puede no existir en el nuevo tipo.
     const sigueValido =
       !genero || (nuevo !== "otros" && generosMusica.includes(genero)) || (nuevo !== "musica" && [...categoriasCultura, ...cocinas].includes(genero));
@@ -320,18 +379,32 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
                 </optgroup>
               )}
             </select>
-            <select
-              className="filter-select"
-              value={soloGratis ? "" : rangoId}
-              onChange={(ev) => setRangoId(ev.target.value)}
-              disabled={soloGratis}
-              title={soloGratis ? "Desactiva «Solo gratis» para elegir un rango de precio" : undefined}
-              aria-label="Precio"
-            >
-              {RANGOS.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
-            </select>
+            {enVistaArtistas ? (
+              <select
+                className="filter-select"
+                value={soloGratis ? "" : tarifa}
+                onChange={(ev) => setTarifa(ev.target.value)}
+                disabled={soloGratis}
+                title={soloGratis ? "Con «Solo gratis» se ven los artistas que tocan sin costo" : undefined}
+                aria-label="Tarifa por evento"
+              >
+                <option value="">Todas las tarifas</option>
+                {TARIFAS.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+              </select>
+            ) : (
+              <select
+                className="filter-select"
+                value={soloGratis ? "" : rangoId}
+                onChange={(ev) => setRangoId(ev.target.value)}
+                disabled={soloGratis}
+                title={soloGratis ? "Desactiva «Solo gratis» para elegir un rango de precio" : undefined}
+                aria-label="Precio"
+              >
+                {RANGOS.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+              </select>
+            )}
           </div>
-          {rangoId === "otro" && !soloGratis && (
+          {rangoId === "otro" && !soloGratis && !enVistaArtistas && (
             <div className="rango-personalizado">
               <label>Desde $<input inputMode="numeric" value={montoMin} onChange={(ev) => setMontoMin(ev.target.value)} placeholder="0" /></label>
               <label>Hasta $<input inputMode="numeric" value={montoMax} onChange={(ev) => setMontoMax(ev.target.value)} placeholder="sin límite" /></label>
@@ -355,7 +428,23 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
           </div>
         </section>
 
-        {verMusica && vista !== "bares" && (
+        {/* Antes de los conciertos: la idea es que se descubran. */}
+        {verArtistas && (
+          <SeccionArtistas
+            key={`artistas-${vista}-${claveFiltros}`}
+            artistas={artistasFiltrados}
+            porPagina={enVistaArtistas ? 12 : 3}
+            subtitulo={enVistaArtistas ? "Bandas y solistas para conocer o contratar: cumpleaños, matrimonios, fiestas y eventos." : "Bandas y solistas nuevos para conocer."}
+            vacio={
+              artistas.length === 0 ? "Pronto vas a encontrar aquí bandas y solistas nuevos." :
+              !enVistaArtistas && hayRango(rangoPrecio) ? "El rango de precio es de entradas. Para buscar artistas por tarifa, entra a «Artistas»." :
+              soloGratis ? "No hay artistas que toquen sin costo con esos filtros." :
+              "No hay artistas que coincidan con esos filtros."
+            }
+          />
+        )}
+
+        {verConciertos && (
           <SeccionEventos
             key={`conciertos-${claveFiltros}`}
             titulo="Conciertos"
@@ -377,7 +466,7 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
           />
         )}
 
-        {vista !== "conciertos" && (
+        {verBares && (
           <section>
             <div className="section-head">
               <div>
@@ -413,7 +502,7 @@ export function Explorador({ eventos: cartelera, bares }: { eventos: EventoEncon
       {seleccion && (
         <Modal
           titulo={seleccion.tipo === "bar" ? nombreTipoLocal(seleccion.item.tipo) : esMusica(seleccion.item) ? "Concierto" : seleccion.item.categoria}
-          onCerrar={() => setSeleccion(null)}
+          onCerrar={cerrarDetalle}
         >
           {seleccion.tipo === "evento" ? <DetalleEvento funciones={seleccion.funciones} rango={rangoPrecio} /> : <DetalleBar bar={seleccion.item} />}
         </Modal>
@@ -503,6 +592,60 @@ function TarjetaEvento({ funciones, onAbrir }: { funciones: EventoEncontrado[]; 
   );
 }
 
+// En Inicio, una fila de artistas; en la vista Artistas, más. El resto con «Ver más».
+function SeccionArtistas({ artistas, porPagina, subtitulo, vacio }: { artistas: ArtistaPortada[]; porPagina: number; subtitulo: string; vacio: string }) {
+  const [visibles, setVisibles] = useState(porPagina);
+  return (
+    <section>
+      <div className="section-head">
+        <div>
+          <h2>Artistas por descubrir</h2>
+          <p>{subtitulo}</p>
+        </div>
+        <div className="count">{resultados(artistas.length)}</div>
+      </div>
+      <div className="grid">
+        {artistas.length ? (
+          artistas.slice(0, visibles).map((a) => <TarjetaArtista key={a.id} artista={a} />)
+        ) : (
+          <div className="empty">{vacio}</div>
+        )}
+      </div>
+      {artistas.length > visibles && (
+        <div className="ver-mas">
+          <button className="ghost" onClick={() => setVisibles((v) => v + Math.max(porPagina, 6))}>Ver más artistas ({artistas.length - visibles})</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TarjetaArtista({ artista: a }: { artista: ArtistaPortada }) {
+  const hoy = useHoy();
+  const proximo = a.conciertos.find((c) => !hoy || c.hasta >= hoy);
+  return (
+    <article className="card">
+      <Portada imagen={a.imagen} etiqueta={a.estilos[0] ?? null} />
+      <div className="card-body">
+        <h3>{a.nombre}</h3>
+        <div className="meta">
+          {a.frase && <span>{a.frase}</span>}
+          <span>{a.comuna}</span>
+          {proximo && <span>Próximo concierto: {formatearFecha(proximo.desde)}</span>}
+          {a.tarifas.length > 0 && <span>Tarifa: {nombresTarifas(a.tarifas).join(" · ")}</span>}
+        </div>
+        <div className="pill-row">
+          {a.estilos.slice(0, 3).map((e) => <span key={e} className="pill">{e}</span>)}
+          <span className="pill pill-artista">Artista por descubrir</span>
+        </div>
+        <div className="card-actions">
+          <Link className="primary" href={`/artistas/${a.slug}`}>Conocer →</Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 // Fecha de hoy en Chile, solo en el navegador (en el servidor es null): así la
 // página se puede generar de antemano y el "hoy" se calcula al abrirla.
 const sinSuscripcion = () => () => {};
@@ -575,15 +718,6 @@ function enlaceMapa(recinto: NonNullable<EventoEncontrado["recinto"]>) {
     ? `${latitud},${longitud}`
     : [direccion ?? nombre, comuna, "Chile"].filter(Boolean).join(", ");
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}`;
-}
-
-// Link para un teléfono (WhatsApp) o correo; null si es otra cosa.
-function enlaceContacto(contacto: string): string | null {
-  if (contacto.includes("@") && !contacto.startsWith("@")) return `mailto:${contacto.trim()}`;
-  const digitos = contacto.replace(/\D/g, "");
-  if (digitos.length === 9 && digitos.startsWith("9")) return `https://wa.me/56${digitos}`; // celular chileno sin +56
-  if (digitos.length >= 10) return `https://wa.me/${digitos}`;
-  return null;
 }
 
 // Texto del botón principal según adónde lleva el link.
@@ -673,6 +807,15 @@ function DetalleEvento({ funciones, rango }: { funciones: EventoEncontrado[]; ra
         </p>
       )}
       {e.compra && <ComoComprar compra={e.compra} gratis={precioDesde(e) === 0} />}
+      {e.fichaArtista && (
+        <Link className="ficha-artista-link" href={`/artistas/${e.fichaArtista.slug}`}>
+          <span>
+            <small>Artista por descubrir</small>
+            <strong>Conoce a {e.fichaArtista.nombre}</strong>
+          </span>
+          <span aria-hidden>→</span>
+        </Link>
+      )}
       <div className="detail-actions">
         {e.url && <a className="primary" href={e.url} target="_blank" rel="noopener noreferrer">{textoBoton(e)}</a>}
         {e.recinto && (

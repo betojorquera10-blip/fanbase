@@ -17,6 +17,8 @@ import { CATEGORIAS, formasCompra, FUENTE_MANUAL, NIVELES_PRECIO, pideContacto, 
 export interface DatosEvento {
   nombre: string;
   artista: string;
+  // Ficha del artista (panel → Artistas) a la que se vincula; null = ninguna.
+  artistaId: number | null;
   categoria: string;
   genero: string;
   descripcion: string;
@@ -188,6 +190,7 @@ export async function guardarEvento(d: DatosEvento, grupoExistente?: string): Pr
         idExterno: `${grupo}/${i + 1}`,
         nombre: limpio(d.nombre),
         artista: oNulo(d.artista),
+        fichaArtistaId: d.artistaId,
         url: d.enlace,
         imagenUrl: oNulo(d.imagenUrl),
         categoria: d.categoria,
@@ -267,6 +270,7 @@ export async function leerEvento(grupo: string): Promise<DatosEvento | null> {
   return {
     nombre: e.nombre,
     artista: e.artista ?? "",
+    artistaId: e.fichaArtistaId,
     categoria: e.categoria,
     genero: e.generoOriginal ?? "",
     descripcion: e.descripcion ?? "",
@@ -443,20 +447,23 @@ export async function guardarFoto(archivo: File): Promise<string> {
   return `/imagenes/${img.id}`;
 }
 
-// Borra las fotos que ya no usa ningún evento ni local. Se espera un día, por si
+// Borra las fotos que ya no usa ningún evento, local ni artista. Se espera un día, por si
 // alguien la acaba de subir y todavía no guarda el formulario. Si falla no
 // importa: queda para la próxima vez.
-async function borrarFotosSinUso() {
+export async function borrarFotosSinUso() {
   try {
     const ayer = new Date(Date.now() - 86_400_000);
     const viejas = await prisma.imagen.findMany({ where: { creadoEn: { lt: ayer } }, select: { id: true } });
     if (viejas.length === 0) return;
     const urls = viejas.map((i) => `/imagenes/${i.id}`);
-    const [eventos, bares] = await Promise.all([
+    const [eventos, bares, artistas, historial, medios] = await Promise.all([
       prisma.evento.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.bar.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
+      prisma.artista.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
+      prisma.artistaHistorial.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
+      prisma.artistaMedio.findMany({ where: { url: { in: urls } }, select: { url: true } }),
     ]);
-    const enUso = new Set([...eventos, ...bares].map((x) => x.imagenUrl));
+    const enUso = new Set([...eventos, ...bares, ...artistas, ...historial].map((x) => x.imagenUrl).concat(medios.map((m) => m.url)));
     await prisma.imagen.deleteMany({ where: { id: { in: viejas.filter((i) => !enUso.has(`/imagenes/${i.id}`)).map((i) => i.id) } } });
   } catch (err) {
     console.error("[panel] No se pudieron borrar las fotos sin uso:", err);

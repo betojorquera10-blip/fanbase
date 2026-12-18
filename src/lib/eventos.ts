@@ -52,7 +52,7 @@ export async function buscarEventos(filtros: FiltrosEventos = {}) {
   let eventos = await prisma.evento.findMany({
     where: { AND: condiciones },
     orderBy: [{ fechaInicio: "asc" }, { hora: "asc" }],
-    include: { recinto: true, sectores: true, fuente: true, manual: true },
+    include: { recinto: true, sectores: true, fuente: true, manual: true, fichaArtista: { select: { slug: true, nombre: true, activo: true } } },
   });
 
   // Precio, género y texto se filtran acá y no en la base: el precio usa la
@@ -173,7 +173,9 @@ function unirDuplicados(eventos: EventoConRelaciones[]): Map<number, OtraFuente[
   return elegidos;
 }
 
-type EventoConRelaciones = Prisma.EventoGetPayload<{ include: { recinto: true; sectores: true; fuente: true; manual: true } }>;
+type EventoConRelaciones = Prisma.EventoGetPayload<{
+  include: { recinto: true; sectores: true; fuente: true; manual: true; fichaArtista: { select: { slug: true; nombre: true; activo: true } } };
+}>;
 
 function formatearEvento(e: EventoConRelaciones, tipoPrecio: TipoPrecio, rango: RangoPrecio = {}, tambienEn: OtraFuente[] = []) {
   const sectores = e.sectores
@@ -219,6 +221,8 @@ function formatearEvento(e: EventoConRelaciones, tipoPrecio: TipoPrecio, rango: 
     compra: e.manual && { forma: e.manual.formaCompra, contacto: e.manual.contacto },
     // El mismo evento en otras ticketeras (ver unirDuplicados).
     tambienEn,
+    // Ficha del artista en FanBase (/artistas/<slug>), si está vinculado y visible.
+    fichaArtista: e.fichaArtista?.activo ? { slug: e.fichaArtista.slug, nombre: e.fichaArtista.nombre } : null,
     actualizado: e.detalleActualizadoEn?.toISOString() ?? null,
   };
 }

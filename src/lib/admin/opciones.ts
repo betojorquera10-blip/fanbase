@@ -3,6 +3,7 @@
 
 import { CATEGORIA_MUSICA } from "@/lib/categorias";
 import type { DatosEvento, DatosLocal } from "@/lib/admin/manuales";
+import type { DatosArtista } from "@/lib/admin/artistas";
 
 // Los eventos cargados a mano se guardan con esta fuente.
 export const FUENTE_MANUAL = { id: "fanbase", nombre: "FanBase" } as const;
@@ -44,6 +45,7 @@ export const NIVELES_PRECIO = ["$", "$$", "$$$"];
 export const EVENTO_VACIO: DatosEvento = {
   nombre: "",
   artista: "",
+  artistaId: null,
   categoria: CATEGORIA_MUSICA,
   genero: "",
   descripcion: "",
@@ -75,5 +77,26 @@ export const LOCAL_VACIO: DatosLocal = {
   nivelPrecio: "$$",
   entradaLiberada: false,
   programacion: [],
+  visible: true,
+};
+
+export const ARTISTA_VACIO: DatosArtista = {
+  nombre: "",
+  estilos: "",
+  region: "Metropolitana",
+  comuna: "",
+  frase: "",
+  propuesta: "",
+  imagenUrl: "",
+  instagram: "",
+  spotify: "",
+  youtube: "",
+  tiktok: "",
+  sitioWeb: "",
+  contacto: "",
+  tarifas: [],
+  fotos: [],
+  videos: [],
+  historial: [],
   visible: true,
 };

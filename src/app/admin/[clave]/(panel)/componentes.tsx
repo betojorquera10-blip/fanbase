@@ -43,6 +43,7 @@ export function NavAdmin() {
     { href: base, nombre: "Resumen" },
     { href: `${base}/eventos`, nombre: "Eventos manuales" },
     { href: `${base}/locales`, nombre: "Locales" },
+    { href: `${base}/artistas`, nombre: "Artistas" },
   ];
   return (
     <nav className="nav adm-nav">
