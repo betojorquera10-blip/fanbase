@@ -7,3 +7,7 @@
 // servidores de Netlify donde esas variables ya no existen. Producción (VPS)
 // no define ninguna de las dos.
 export const permitirIndexacion = process.env.FANBASE_NO_INDEXAR !== "1";
+
+// Dirección oficial del sitio en producción. fanbase.cl (sin www) redirige
+// aquí (next.config.ts), y es la que se declara a Google (sitemap, canónica).
+export const URL_SITIO = "https://www.fanbase.cl";
