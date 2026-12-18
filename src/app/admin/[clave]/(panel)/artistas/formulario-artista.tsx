@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import type { DatosArtista } from "@/lib/admin/artistas";
 import { idYoutube, MAX_FOTOS_GALERIA, MAX_FRASE, MAX_VIDEOS, TARIFAS } from "@/lib/artistas-comun";
 import { guardarArtistaAccion } from "../acciones";
+import { EncuadreFoto } from "./encuadre-foto";
 import { Errores, SelectorRegionComuna, SubirFoto, useClave, useEnvio } from "../componentes";
 
 interface Props {
@@ -89,7 +90,9 @@ function Formulario({ inicial, id, generos }: Props) {
 
       <fieldset>
         <legend>3. Foto principal</legend>
-        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl })} onSubiendo={alSubir} texto="La que se ve en la tarjeta y arriba de la ficha. Mejor horizontal." />
+        {/* Foto nueva: el encuadre anterior era de otra foto, vuelve al centro. */}
+        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl, imagenFoco: "" })} onSubiendo={alSubir} texto="La que se ve en la tarjeta y arriba de la ficha. Mejor horizontal." />
+        {d.imagenUrl && <EncuadreFoto url={d.imagenUrl} foco={d.imagenFoco} onCambio={(imagenFoco) => cambiar({ imagenFoco })} />}
       </fieldset>
 
       <fieldset>

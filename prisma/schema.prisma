@@ -309,6 +309,9 @@ model Artista {
   frase         String? // frase corta para la tarjeta: "Rock porteño con bronces"
   propuesta     String? // presentación larga: quiénes son, qué tocan, formatos
   imagenUrl     String?  @map("imagen_url")
+  // Encuadre de la foto principal: el punto que debe quedar a la vista al
+  // recortarla ("50 20" = x y en %; null = centro). Ver posicionFoco().
+  imagenFoco    String?  @map("imagen_foco")
   instagram     String?
   spotify       String?
   youtube       String?

@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { hoyEnChile } from "@/lib/fechas";
 import { REGIONES, ubicarComuna } from "@/lib/regiones";
-import { esTarifa, idYoutube, MAX_FOTOS_GALERIA, MAX_FRASE, MAX_VIDEOS, slugDe, TARIFAS } from "@/lib/artistas-comun";
+import { esTarifa, idYoutube, leerFoco, MAX_FOTOS_GALERIA, MAX_FRASE, MAX_VIDEOS, slugDe, TARIFAS } from "@/lib/artistas-comun";
 import { borrarFotosSinUso, type Errores } from "@/lib/admin/manuales";
 import { FUENTE_MANUAL } from "@/lib/admin/opciones";
 
@@ -20,6 +20,7 @@ export interface DatosArtista {
   frase: string;
   propuesta: string;
   imagenUrl: string;
+  imagenFoco: string; // "x y" en %; "" = centro
   instagram: string;
   spotify: string;
   youtube: string;
@@ -64,6 +65,7 @@ export function validarArtista(d: DatosArtista): Errores {
   for (const [campo, nombre] of [["spotify", "Spotify"], ["youtube", "YouTube"], ["sitioWeb", "sitio web"]] as const) {
     if (limpio(d[campo]) && !esLink(limpio(d[campo]))) errores.push(`El link de ${nombre} debe empezar con https://`);
   }
+  if (d.imagenFoco && !leerFoco(d.imagenFoco)) errores.push("El encuadre de la foto principal no es válido: vuelve a elegirlo.");
   if (d.tarifas.some((t) => !esTarifa(t))) errores.push("Una de las tarifas marcadas no existe: vuelve a marcarlas.");
   if (d.fotos.length > MAX_FOTOS_GALERIA) errores.push(`La galería admite hasta ${MAX_FOTOS_GALERIA} fotos.`);
   if (d.videos.length > MAX_VIDEOS) errores.push(`Se pueden mostrar hasta ${MAX_VIDEOS} videos.`);
@@ -87,6 +89,7 @@ function datosTabla(d: DatosArtista) {
     frase: oNulo(d.frase),
     propuesta: oNulo(d.propuesta),
     imagenUrl: oNulo(d.imagenUrl),
+    imagenFoco: limpio(d.imagenUrl) ? oNulo(d.imagenFoco) : null,
     instagram: oNulo(d.instagram),
     spotify: oNulo(d.spotify),
     youtube: oNulo(d.youtube),
@@ -181,6 +184,7 @@ export async function leerArtista(id: number): Promise<{ datos: DatosArtista; sl
       frase: a.frase ?? "",
       propuesta: a.propuesta ?? "",
       imagenUrl: a.imagenUrl ?? "",
+      imagenFoco: a.imagenFoco ?? "",
       instagram: a.instagram ?? "",
       spotify: a.spotify ?? "",
       youtube: a.youtube ?? "",

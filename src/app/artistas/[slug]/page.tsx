@@ -73,7 +73,7 @@ async function Ficha({ params }: { params: PageProps<"/artistas/[slug]">["params
       <section className="ficha-portada">
         {a.imagen && (
           // eslint-disable-next-line @next/next/no-img-element -- foto subida al panel (ya achicada)
-          <img src={a.imagen} alt={`Foto de ${a.nombre}`} />
+          <img src={a.imagen} alt={`Foto de ${a.nombre}`} style={{ objectPosition: a.encuadre }} />
         )}
       </section>
 

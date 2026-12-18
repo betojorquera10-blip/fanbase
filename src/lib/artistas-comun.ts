@@ -70,6 +70,21 @@ export const esTarifa = (id: string): id is Tarifa => TARIFAS.some((t) => t.id =
 // Las tarifas de un artista en el orden de la lista, con su nombre.
 export const nombresTarifas = (ids: string[]) => TARIFAS.filter((t) => ids.includes(t.id)).map((t) => t.nombre);
 
+// Encuadre de una foto: "x y" en % (de 0 a 100). Al recortarla para la
+// tarjeta o la portada de la ficha, se corre hacia ese punto (object-position).
+export function leerFoco(foco: string | null | undefined): { x: number; y: number } | null {
+  const m = (foco ?? "").trim().match(/^(\d{1,3}) (\d{1,3})$/);
+  if (!m) return null;
+  const [x, y] = [Number(m[1]), Number(m[2])];
+  return x <= 100 && y <= 100 ? { x, y } : null;
+}
+
+// Para el estilo objectPosition; "50% 50%" (centro) si no hay encuadre.
+export function posicionFoco(foco: string | null | undefined): string {
+  const f = leerFoco(foco);
+  return f ? `${f.x}% ${f.y}%` : "50% 50%";
+}
+
 export const MAX_FOTOS_GALERIA = 8;
 export const MAX_VIDEOS = 6;
 export const MAX_FRASE = 90; // frase corta de la tarjeta

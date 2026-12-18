@@ -551,10 +551,10 @@ function SeccionEventos({ titulo, subtitulo, vacio, grupos, onAbrir }: {
   );
 }
 
-function Portada({ imagen, etiqueta, variante }: { imagen?: string | null; etiqueta: string | null; variante?: "bar" }) {
+function Portada({ imagen, etiqueta, variante, encuadre }: { imagen?: string | null; etiqueta: string | null; variante?: "bar"; encuadre?: string }) {
   return (
     <div className={`cover ${variante ?? ""}`}>
-      {imagen && <Image src={imagen} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 900px) 50vw, 380px" className="cover-img" unoptimized={!imagenOptimizable(imagen)} />}
+      {imagen && <Image src={imagen} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 900px) 50vw, 380px" className="cover-img" style={encuadre ? { objectPosition: encuadre } : undefined} unoptimized={!imagenOptimizable(imagen)} />}
       {etiqueta && <span className="tag">{etiqueta}</span>}
     </div>
   );
@@ -625,7 +625,7 @@ function TarjetaArtista({ artista: a }: { artista: ArtistaPortada }) {
   const proximo = a.conciertos.find((c) => !hoy || c.hasta >= hoy);
   return (
     <article className="card">
-      <Portada imagen={a.imagen} etiqueta={a.estilos[0] ?? null} />
+      <Portada imagen={a.imagen} etiqueta={a.estilos[0] ?? null} encuadre={a.encuadre} />
       <div className="card-body">
         <h3>{a.nombre}</h3>
         <div className="meta">

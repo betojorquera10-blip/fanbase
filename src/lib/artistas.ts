@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { hoyEnChile } from "@/lib/fechas";
 import { ubicarComuna } from "@/lib/regiones";
-import { idYoutube } from "@/lib/artistas-comun";
+import { idYoutube, posicionFoco } from "@/lib/artistas-comun";
 import { FUENTE_MANUAL } from "@/lib/admin/opciones";
 
 // Eventos que terminan hoy o después.
@@ -31,6 +31,8 @@ export async function listarArtistasPortada() {
     ...ubicarComuna(a.comuna),
     frase: a.frase,
     imagen: a.imagenUrl,
+    // Encuadre de la foto (objectPosition).
+    encuadre: posicionFoco(a.imagenFoco),
     tarifas: a.tarifas,
     // Fechas de sus próximos conciertos (el filtro de fecha de la portada).
     conciertos: a.eventos.filter((e) => e.fechaInicio).map((e) => ({ desde: e.fechaInicio!, hasta: e.fechaFin ?? e.fechaInicio! })),
@@ -108,6 +110,7 @@ export async function fichaArtista(slug: string) {
     frase: a.frase,
     propuesta: a.propuesta,
     imagen: a.imagenUrl,
+    encuadre: posicionFoco(a.imagenFoco),
     redes: {
       instagram: a.instagram,
       tiktok: a.tiktok,

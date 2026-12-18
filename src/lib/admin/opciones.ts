@@ -88,6 +88,7 @@ export const ARTISTA_VACIO: DatosArtista = {
   frase: "",
   propuesta: "",
   imagenUrl: "",
+  imagenFoco: "",
   instagram: "",
   spotify: "",
   youtube: "",
