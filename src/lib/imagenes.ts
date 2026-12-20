@@ -10,6 +10,7 @@ export const SERVIDORES_IMAGENES = [
   { hostname: "cdn.getcrowder.com", pathname: "/images/**" }, // Ticketmaster
   { hostname: "vitacuracultura.cl", pathname: "/wp-content/uploads/**" }, // Vitacura
   { hostname: "culturalareina.cl", pathname: "/wp-content/uploads/**" }, // La Reina
+  { hostname: "scl.tickethoy.com", pathname: "/images/**" }, // TicketHoy
 ];
 
 export function imagenOptimizable(url: string): boolean {

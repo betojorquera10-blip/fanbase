@@ -364,7 +364,7 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
           </div>
           <div className="hero-stat">
             <div className="big">{eventos.length}</div>
-            <div className="muted">próximos eventos de Puntoticket, Ticketmaster, Ticketplus y agendas culturales municipales</div>
+            <div className="muted">próximos eventos de Puntoticket, Ticketmaster, Ticketplus, TicketHoy y agendas culturales municipales</div>
           </div>
         </section>
 

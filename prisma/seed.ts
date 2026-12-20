@@ -1,4 +1,4 @@
-// Datos iniciales: las fuentes (Puntoticket, Ticketplus, Ticketmaster y las
+// Datos iniciales: las fuentes (Puntoticket, Ticketplus, Ticketmaster, TicketHoy y las
 // agendas culturales de Las Condes, Vitacura y La Reina), las reglas de
 // frecuencia y los bares de ejemplo. Se puede correr varias veces sin duplicar nada:
 //   - Las fuentes solo se crean si no existen.
@@ -69,6 +69,14 @@ async function main() {
     where: { id: "lareina" },
     update: {},
     create: { id: "lareina", nombre: "Cultura La Reina", urlListado: "https://culturalareina.cl/evento-sitemap.xml", horasEntreListados: 6 },
+  });
+
+  // TicketHoy (La Batuta y otros locales chicos): pocos eventos, el listado una
+  // vez por semana (168 horas); el detalle de cada evento según reglas_frecuencia.
+  await prisma.fuente.upsert({
+    where: { id: "tickethoy" },
+    update: {},
+    create: { id: "tickethoy", nombre: "TicketHoy", urlListado: "https://scl.tickethoy.com/search-home?categoria=&lugar=&dia=", horasEntreListados: 168 },
   });
 
   for (const regla of REGLAS) {
