@@ -10,7 +10,8 @@ import { useRouter } from "next/navigation";
 import type { DatosArtista } from "@/lib/admin/artistas";
 import { idYoutube, MAX_FOTOS_GALERIA, MAX_FRASE, MAX_VIDEOS, TARIFAS } from "@/lib/artistas-comun";
 import { guardarArtistaAccion } from "../acciones";
-import { EncuadreFoto } from "./encuadre-foto";
+import { EncuadreFoto } from "../encuadre-foto";
+import { GaleriaFotos } from "../galeria-fotos";
 import { Errores, SelectorRegionComuna, SubirFoto, useClave, useEnvio } from "../componentes";
 
 interface Props {
@@ -36,13 +37,6 @@ function Formulario({ inicial, id, generos }: Props) {
   const cambiar = (parcial: Partial<DatosArtista>) => setD((x) => ({ ...x, ...parcial }));
   const cambiarConcierto = (i: number, parcial: Partial<Concierto>) =>
     setD((x) => ({ ...x, historial: x.historial.map((h, k) => (k === i ? { ...h, ...parcial } : h)) }));
-  const mover = <T,>(lista: T[], i: number, paso: number) => {
-    const j = i + paso;
-    if (j < 0 || j >= lista.length) return lista;
-    const copia = [...lista];
-    [copia[i], copia[j]] = [copia[j], copia[i]];
-    return copia;
-  };
 
   return (
     <form
@@ -97,30 +91,13 @@ function Formulario({ inicial, id, generos }: Props) {
 
       <fieldset>
         <legend>4. Galería de fotos ({d.fotos.length}/{MAX_FOTOS_GALERIA})</legend>
-        {d.fotos.length > 0 && (
-          <div className="adm-galeria">
-            {d.fotos.map((url, i) => (
-              <div key={url} className="adm-galeria-item">
-                {/* eslint-disable-next-line @next/next/no-img-element -- vista previa del panel */}
-                <img src={url} alt="" />
-                <div className="adm-galeria-botones">
-                  <button type="button" className="adm-link" disabled={i === 0} onClick={() => cambiar({ fotos: mover(d.fotos, i, -1) })} aria-label="Mover antes">←</button>
-                  <button type="button" className="adm-link" onClick={() => cambiar({ fotos: d.fotos.filter((_, k) => k !== i) })}>Quitar</button>
-                  <button type="button" className="adm-link" disabled={i === d.fotos.length - 1} onClick={() => cambiar({ fotos: mover(d.fotos, i, 1) })} aria-label="Mover después">→</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {d.fotos.length < MAX_FOTOS_GALERIA && (
-          <SubirFoto
-            key={d.fotos.length}
-            url=""
-            onCambio={(url) => url && setD((x) => ({ ...x, fotos: [...x.fotos, url] }))}
-            onSubiendo={alSubir}
-            texto="Fotos en vivo, de estudio o de prensa. Se agregan de a una."
-          />
-        )}
+        <GaleriaFotos
+          fotos={d.fotos}
+          onCambio={(fotos) => cambiar({ fotos })}
+          onAgregar={(url) => setD((x) => ({ ...x, fotos: [...x.fotos, url] }))}
+          onSubiendo={alSubir}
+          texto="Fotos en vivo, de estudio o de prensa. Se agregan de a una."
+        />
       </fieldset>
 
       <fieldset>

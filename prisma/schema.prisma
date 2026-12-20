@@ -80,10 +80,16 @@ model Recinto {
   latitud   Float?
   longitud  Float?
   creadoEn  DateTime @default(now()) @map("creado_en")
+  // Local del panel al que corresponde este lugar (ej. "Bar La Batuta" de una
+  // ticketera → La Batuta). Lo vincula el equipo; si es null, igual se une
+  // solo con un local del mismo nombre y región (ver src/lib/bares.ts).
+  barId     Int?     @map("bar_id")
+  bar       Bar?     @relation(fields: [barId], references: [id], onDelete: SetNull)
 
   eventos Evento[]
 
   @@unique([nombre, comuna])
+  @@index([barId])
   @@map("recintos")
 }
 
@@ -239,6 +245,9 @@ enum DiaSemana {
 // el panel. (La tabla se llama "bares" desde la versión 0.1.)
 model Bar {
   id              Int      @id @default(autoincrement())
+  // Parte final de la dirección de su ficha (/locales/la-batuta). Se arma al
+  // guardarlo desde el panel y no cambia después (links compartidos).
+  slug            String?  @unique
   nombre          String
   // "bar" | "restaurante" | "cafe" | "comida"
   tipo            String   @default("bar")
@@ -248,6 +257,8 @@ model Bar {
   direccion       String?
   genero          String // estilo de música ("Rock", "Blues"...) o tipo de cocina ("Sushi")
   imagenUrl       String?  @map("imagen_url")
+  imagenFoco      String?  @map("imagen_foco") // encuadre de la foto: "x y" en % (ver posicionFoco)
+  fotos           String[] @default([]) // galería de la ficha (/imagenes/<id>), en orden
   horario         String? // texto libre: "Mar a sáb, 19:00 a 02:00"
   telefono        String? // teléfono o WhatsApp
   nivelPrecio     String   @default("$$") @map("nivel_precio") // "$", "$$" o "$$$"
@@ -262,6 +273,7 @@ model Bar {
   actualizadoEn   DateTime @default(now()) @updatedAt @map("actualizado_en")
 
   programacion ShowBar[]
+  recintos     Recinto[]
 
   @@map("bares")
 }

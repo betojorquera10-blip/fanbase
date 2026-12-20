@@ -14,8 +14,8 @@ import { Client } from "pg";
 // scraper se copian para que el panel de administración de staging muestre
 // las de producción (en staging no se scrapea).
 const TABLAS = [
-  "fuentes", "reglas_frecuencia", "recintos", "artistas", "paginas_fuente", "eventos", "sectores",
-  "bares", "bares_programacion", "eventos_manuales", "ejecuciones_scraper",
+  "fuentes", "reglas_frecuencia", "bares", "recintos", "artistas", "paginas_fuente", "eventos", "sectores",
+  "bares_programacion", "eventos_manuales", "ejecuciones_scraper",
   "artistas_medios", "artistas_historial",
 ];
 // Las fotos del panel no se vuelven a copiar todos los días (pesan): su número

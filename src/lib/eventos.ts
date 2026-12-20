@@ -7,6 +7,7 @@ import { hoyEnChile, normalizar } from "@/lib/fechas";
 import { CATEGORIA_MUSICA, type TipoEvento } from "@/lib/categorias";
 import { ubicarComuna } from "@/lib/regiones";
 import { FUENTE_MANUAL } from "@/lib/admin/opciones";
+import { resolverLocales, type LocalDeRecinto } from "@/lib/bares";
 import { calzaPrecio, hayRango, sectorEnRango, type RangoPrecio, type TipoPrecio } from "@/lib/precios";
 
 // Se re-exportan para quienes ya los importaban desde acá (API y scripts).
@@ -90,10 +91,11 @@ export async function buscarEventos(filtros: FiltrosEventos = {}) {
   eventos.sort((a, b) => clave(a).localeCompare(clave(b)) || (a.hora ?? "99").localeCompare(b.hora ?? "99"));
 
   const total = eventos.length;
+  const localDe = await resolverLocales();
   return {
     total,
     filtros: { ...filtros, desde, tipoPrecio, tipo, limite },
-    eventos: eventos.slice(0, limite).map((e) => formatearEvento(e, tipoPrecio, rango, otrasFuentes.get(e.id))),
+    eventos: eventos.slice(0, limite).map((e) => formatearEvento(e, tipoPrecio, rango, otrasFuentes.get(e.id), e.recinto && localDe(e.recinto))),
   };
 }
 
@@ -177,7 +179,7 @@ type EventoConRelaciones = Prisma.EventoGetPayload<{
   include: { recinto: true; sectores: true; fuente: true; manual: true; fichaArtista: { select: { slug: true; nombre: true; activo: true } } };
 }>;
 
-function formatearEvento(e: EventoConRelaciones, tipoPrecio: TipoPrecio, rango: RangoPrecio = {}, tambienEn: OtraFuente[] = []) {
+function formatearEvento(e: EventoConRelaciones, tipoPrecio: TipoPrecio, rango: RangoPrecio = {}, tambienEn: OtraFuente[] = [], local: LocalDeRecinto | null = null) {
   const sectores = e.sectores
     .map((s) => ({ nombre: s.nombre, precio: s.precio, cargo: s.cargo, total: s.total, agotado: s.agotado }))
     .filter((s) => !hayRango(rango) || sectorEnRango(s, rango, tipoPrecio))
@@ -200,6 +202,8 @@ function formatearEvento(e: EventoConRelaciones, tipoPrecio: TipoPrecio, rango: 
       direccion: e.recinto.direccion,
       latitud: e.recinto.latitud,
       longitud: e.recinto.longitud,
+      // El local del panel que corresponde a este lugar (con su ficha), si hay.
+      local,
     },
     precios: {
       moneda: e.moneda ?? "CLP",

@@ -8,6 +8,8 @@ import { hoyEnChile } from "@/lib/fechas";
 import { ubicarComuna } from "@/lib/regiones";
 import { idYoutube, posicionFoco } from "@/lib/artistas-comun";
 import { FUENTE_MANUAL } from "@/lib/admin/opciones";
+import { resolverLocales } from "@/lib/bares";
+import { claveLugar } from "@/lib/lugares";
 
 // Eventos que terminan hoy o después.
 const proximos = (hoy: string): Prisma.EventoWhereInput => ({
@@ -17,11 +19,20 @@ const proximos = (hoy: string): Prisma.EventoWhereInput => ({
 
 export async function listarArtistasPortada() {
   const hoy = hoyEnChile();
-  const artistas = await prisma.artista.findMany({
-    where: { activo: true },
-    include: { eventos: { where: proximos(hoy), select: { fechaInicio: true, fechaFin: true }, orderBy: { fechaInicio: "asc" } } },
-    orderBy: { creadoEn: "desc" },
-  });
+  const [artistas, localDe] = await Promise.all([
+    prisma.artista.findMany({
+      where: { activo: true },
+      include: {
+        eventos: {
+          where: proximos(hoy),
+          select: { fechaInicio: true, fechaFin: true, recinto: { select: { nombre: true, comuna: true, barId: true } } },
+          orderBy: { fechaInicio: "asc" },
+        },
+      },
+      orderBy: { creadoEn: "desc" },
+    }),
+    resolverLocales(),
+  ]);
   return artistas.map((a) => ({
     id: a.id,
     slug: a.slug,
@@ -34,8 +45,12 @@ export async function listarArtistasPortada() {
     // Encuadre de la foto (objectPosition).
     encuadre: posicionFoco(a.imagenFoco),
     tarifas: a.tarifas,
-    // Fechas de sus próximos conciertos (el filtro de fecha de la portada).
-    conciertos: a.eventos.filter((e) => e.fechaInicio).map((e) => ({ desde: e.fechaInicio!, hasta: e.fechaFin ?? e.fechaInicio! })),
+    // Fechas y lugar de sus próximos conciertos (filtros de fecha y de lugar de la portada).
+    conciertos: a.eventos.filter((e) => e.fechaInicio).map((e) => ({
+      desde: e.fechaInicio!,
+      hasta: e.fechaFin ?? e.fechaInicio!,
+      lugar: e.recinto ? claveLugar({ nombre: e.recinto.nombre, region: ubicarComuna(e.recinto.comuna).region, localId: localDe(e.recinto)?.id }) : null,
+    })),
   }));
 }
 

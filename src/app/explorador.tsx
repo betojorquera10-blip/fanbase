@@ -17,6 +17,8 @@ import { imagenOptimizable } from "@/lib/imagenes";
 import { nombreTipoLocal } from "@/lib/admin/opciones";
 import { calzaPrecio, hayRango, sectorEnRango, type RangoPrecio } from "@/lib/precios";
 import { ORDEN_REGIONES, ubicarComuna } from "@/lib/regiones";
+import { claveLocal, claveLugar } from "@/lib/lugares";
+import { FiltroLugar, type OpcionLugar } from "./filtro-lugar";
 
 type Vista = "todo" | "conciertos" | "artistas" | "bares";
 type FiltroFecha = "todo" | "hoy" | "semana" | "finde";
@@ -79,6 +81,10 @@ function textoFecha(e: EventoEncontrado) {
 
 const esMusica = (e: EventoEncontrado) => e.categoria === CATEGORIA_MUSICA;
 
+// Clave del lugar de un evento para el filtro «Local o recinto» (ver src/lib/lugares.ts).
+const lugarDe = (e: EventoEncontrado) =>
+  e.recinto ? claveLugar({ nombre: e.recinto.nombre, region: e.recinto.region, localId: e.recinto.local?.id }) : null;
+
 // Las funciones de un mismo evento (ver `grupo` en src/lib/eventos.ts) van en
 // una sola tarjeta; los eventos ya vienen ordenados por fecha, así que la primera es la próxima.
 function agruparFunciones(eventos: EventoEncontrado[]): EventoEncontrado[][] {
@@ -106,6 +112,8 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
   const [genero, setGenero] = useState("");
   const [region, setRegion] = useState("");
   const [comuna, setComuna] = useState("");
+  // Un local o recinto (su clave): "local:3" o "recinto:teatro caupolican|Metropolitana".
+  const [lugar, setLugar] = useState("");
   const [soloGratis, setSoloGratis] = useState(false);
   const [rangoId, setRangoId] = useState("");
   const [montoMin, setMontoMin] = useState("");
@@ -170,6 +178,26 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
     [lugares, region],
   );
 
+  // Lugares para el filtro: los de los eventos (unidos si se escriben distinto)
+  // y los locales del panel, con cuántos eventos tiene cada uno.
+  const opcionesLugar = useMemo(() => {
+    const porClave = new Map<string, OpcionLugar>();
+    for (const b of bares) {
+      const u = ubicarComuna(b.comuna);
+      porClave.set(claveLocal(b.id), { clave: claveLocal(b.id), nombre: b.nombre, comuna: u.comuna ?? b.comuna, region: u.region, destacado: true, eventos: 0 });
+    }
+    for (const g of agruparFunciones(eventos)) {
+      const e = g[0];
+      const clave = lugarDe(e);
+      if (!clave || !e.recinto) continue;
+      const o = porClave.get(clave) ?? { clave, nombre: e.recinto.nombre, comuna: e.recinto.comuna, region: e.recinto.region, destacado: false, eventos: 0 };
+      porClave.set(clave, { ...o, comuna: o.comuna ?? e.recinto.comuna, region: o.region ?? e.recinto.region, eventos: o.eventos + 1 });
+    }
+    return [...porClave.values()];
+  }, [eventos, bares]);
+  const enZona = (o: OpcionLugar) => (!region || o.region === region) && (!comuna || o.comuna === comuna);
+  const lugarElegido = opcionesLugar.find((o) => o.clave === lugar) ?? null;
+
   const busqueda = normalizar(texto);
 
   const eventosFiltrados = eventos.filter((e) => {
@@ -178,6 +206,7 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
     if (genero && e.genero !== genero && e.categoria !== genero) return false;
     if (region && e.recinto?.region !== region) return false;
     if (comuna && e.recinto?.comuna !== comuna) return false;
+    if (lugarElegido && lugarDe(e) !== lugarElegido.clave) return false;
     if (soloGratis && precioDesde(e) !== 0) return false;
     if (!calzaPrecio(e.sectores, e.precios, rangoPrecio)) return false;
 
@@ -203,6 +232,7 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
     const lugar = ubicarComuna(b.comuna);
     if (region && lugar.region !== region) return false;
     if (comuna && lugar.comuna !== comuna) return false;
+    if (lugarElegido && claveLocal(b.id) !== lugarElegido.clave) return false;
     // La entrada solo se informa en los locales con música en vivo.
     const entradaLiberada = b.musicaEnVivo && b.entradaLiberada;
     if (soloGratis && !entradaLiberada) return false;
@@ -233,18 +263,21 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
     if (genero && !a.estilos.includes(genero)) return false;
     if (region && a.region !== region) return false;
     if (comuna && a.comuna !== comuna) return false;
+    // Con un lugar elegido: los que tocan ahí (y en las fechas elegidas, si hay).
+    const conciertos = lugarElegido ? a.conciertos.filter((c) => c.lugar === lugarElegido.clave) : a.conciertos;
+    if (lugarElegido && conciertos.length === 0) return false;
     const { id, hoy } = filtroFecha;
     if (id === "todo") return true;
     const rango =
       id === "hoy" ? { desde: hoy, hasta: hoy } :
       id === "semana" ? { desde: hoy, hasta: sumarDias(hoy, 7) } :
       proximoFinDeSemana(hoy);
-    return a.conciertos.some((c) => c.desde <= rango.hasta && c.hasta >= rango.desde);
+    return conciertos.some((c) => c.desde <= rango.hasta && c.hasta >= rango.desde);
   });
 
   // Al cambiar cualquier filtro, las secciones vuelven a mostrar solo las primeras tarjetas.
-  const claveFiltros = [tipo, texto, genero, region, comuna, soloGratis, rangoId, montoMin, montoMax, tarifa, filtroFecha.id].join("|");
-  const hayFiltros = vista !== "todo" || claveFiltros !== ["todos", "", "", "", "", false, "", "", "", "", "todo"].join("|");
+  const claveFiltros = [tipo, texto, genero, region, comuna, lugar, soloGratis, rangoId, montoMin, montoMax, tarifa, filtroFecha.id].join("|");
+  const hayFiltros = vista !== "todo" || claveFiltros !== ["todos", "", "", "", "", "", false, "", "", "", "", "todo"].join("|");
 
   // Vuelve todo a como estaba al abrir la página, para empezar una búsqueda nueva.
   function limpiarFiltros() {
@@ -254,6 +287,7 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
     setGenero("");
     setRegion("");
     setComuna("");
+    setLugar("");
     setSoloGratis(false);
     setRangoId("");
     setMontoMin("");
@@ -266,6 +300,13 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
     setRegion(nueva);
     // Si la comuna elegida no es de la nueva región, se suelta.
     if (comuna && nueva && !lugares.some((l) => l.comuna === comuna && l.region === nueva)) setComuna("");
+    // Igual con el local o recinto elegido.
+    if (lugarElegido && nueva && lugarElegido.region !== nueva) setLugar("");
+  }
+
+  function cambiarComuna(nueva: string) {
+    setComuna(nueva);
+    if (lugarElegido && nueva && lugarElegido.comuna !== nueva) setLugar("");
   }
 
   // Inicio muestra todo lo que calza con la búsqueda; cada otra vista, solo lo suyo.
@@ -357,10 +398,11 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
               <option value="">Todas las regiones</option>
               {regiones.map((r) => <option key={r} value={r}>{r === "Metropolitana" ? "Región Metropolitana" : r}</option>)}
             </select>
-            <select className="filter-select" value={comuna} onChange={(ev) => setComuna(ev.target.value)} aria-label="Comuna">
+            <select className="filter-select" value={comuna} onChange={(ev) => cambiarComuna(ev.target.value)} aria-label="Comuna">
               <option value="">{region ? `Todas las comunas (${comunas.length})` : "Todas las comunas"}</option>
               {comunas.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
+            <FiltroLugar opciones={opcionesLugar.filter(enZona)} elegido={lugarElegido} onCambio={setLugar} />
             <select className="filter-select" value={genero} onChange={(ev) => setGenero(ev.target.value)} aria-label="Género o categoría">
               <option value="">{tipo === "otros" ? "Todas las categorías" : "Todos los géneros"}</option>
               {tipo !== "otros" && (
@@ -484,7 +526,11 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
                   <TarjetaBar key={b.id} bar={b} onAbrir={() => setSeleccion({ tipo: "bar", item: b })} />
                 ))
               ) : (
-                <div className="empty">No hay locales que coincidan con esos filtros.</div>
+                <div className="empty">
+                  {lugarElegido && !lugarElegido.destacado
+                    ? `${lugarElegido.nombre} no tiene ficha de local todavía.${vista === "bares" ? " Sus eventos están en Inicio y Conciertos." : ""}`
+                    : "No hay locales que coincidan con esos filtros."}
+                </div>
               )}
             </div>
           </section>
@@ -666,7 +712,7 @@ function TarjetaBar({ bar: b, onAbrir }: { bar: Bar; onAbrir: () => void }) {
   const show = proximoShow(b, useHoy());
   return (
     <article className="card">
-      <Portada imagen={b.imagen} etiqueta={b.musicaEnVivo ? b.genero : nombreTipoLocal(b.tipo)} variante="bar" />
+      <Portada imagen={b.imagen} etiqueta={b.musicaEnVivo ? b.genero : nombreTipoLocal(b.tipo)} variante="bar" encuadre={b.encuadre} />
       <div className="card-body">
         <h3>{b.nombre}</h3>
         <div className="meta">
@@ -686,6 +732,7 @@ function TarjetaBar({ bar: b, onAbrir }: { bar: Bar; onAbrir: () => void }) {
         </div>
         <div className="card-actions">
           <button className="primary" onClick={onAbrir}>Ver local</button>
+          {b.slug && <Link className="ghost" href={`/locales/${b.slug}`}>Ficha →</Link>}
         </div>
       </div>
     </article>
@@ -816,6 +863,15 @@ function DetalleEvento({ funciones, rango }: { funciones: EventoEncontrado[]; ra
           <span aria-hidden>→</span>
         </Link>
       )}
+      {e.recinto?.local?.slug && (
+        <Link className="ficha-artista-link" href={`/locales/${e.recinto.local.slug}`}>
+          <span>
+            <small>El lugar</small>
+            <strong>Conoce {e.recinto.local.nombre}</strong>
+          </span>
+          <span aria-hidden>→</span>
+        </Link>
+      )}
       <div className="detail-actions">
         {e.url && <a className="primary" href={e.url} target="_blank" rel="noopener noreferrer">{textoBoton(e)}</a>}
         {e.recinto && (
@@ -895,7 +951,8 @@ function DetalleBar({ bar: b }: { bar: Bar }) {
       </div>
       )}
       <div className="detail-actions">
-        <a className="primary" href={mapa} target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+        {b.slug && <Link className="primary" href={`/locales/${b.slug}`}>Ver ficha del local</Link>}
+        <a className={b.slug ? "ghost" : "primary"} href={mapa} target="_blank" rel="noopener noreferrer">Cómo llegar</a>
         {b.instagram && <a className="ghost" href={enlaceInstagram(b.instagram)} target="_blank" rel="noopener noreferrer">Instagram ↗</a>}
         {b.sitioWeb && <a className="ghost" href={b.sitioWeb} target="_blank" rel="noopener noreferrer">Sitio web ↗</a>}
       </div>

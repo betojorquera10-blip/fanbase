@@ -70,6 +70,8 @@ export const LOCAL_VACIO: DatosLocal = {
   comuna: "",
   direccion: "",
   imagenUrl: "",
+  imagenFoco: "",
+  fotos: [],
   horario: "",
   telefono: "",
   instagram: "",

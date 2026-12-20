@@ -10,6 +10,7 @@ import { formatearFecha, hoyEnChile, normalizar, sumarDias } from "@/lib/fechas"
 import { REGIONES, ubicarComuna } from "@/lib/regiones";
 import { DIAS_SEMANA, type DiaSemana } from "@/lib/dias";
 import { CATEGORIA_MUSICA } from "@/lib/categorias";
+import { leerFoco, MAX_FOTOS_GALERIA, slugDe } from "@/lib/artistas-comun";
 import { CATEGORIAS, formasCompra, FUENTE_MANUAL, NIVELES_PRECIO, pideContacto, pideEnlace, TIPOS_LOCAL, type FormaCompra, type TipoLocal } from "@/lib/admin/opciones";
 
 // ── Lo que envían los formularios ───────────────────────────────────────
@@ -43,6 +44,8 @@ export interface DatosLocal {
   comuna: string;
   direccion: string;
   imagenUrl: string;
+  imagenFoco: string; // encuadre de la foto: "x y" en %; "" = centro
+  fotos: string[]; // galería de la ficha
   horario: string;
   telefono: string;
   instagram: string;
@@ -315,6 +318,8 @@ export function validarLocal(d: DatosLocal): Errores {
   validarLugar(d.region, d.comuna, d.direccion, errores);
   if (!NIVELES_PRECIO.includes(d.nivelPrecio)) errores.push("Elige el nivel de precio.");
   if (limpio(d.sitioWeb) && !esLink(limpio(d.sitioWeb))) errores.push("El sitio web debe empezar con https://");
+  if (d.imagenFoco && !leerFoco(d.imagenFoco)) errores.push("El encuadre de la foto no es válido: vuelve a elegirlo.");
+  if (d.fotos.length > MAX_FOTOS_GALERIA) errores.push(`La galería admite hasta ${MAX_FOTOS_GALERIA} fotos.`);
   d.programacion.forEach((s, i) => {
     if (!DIAS_SEMANA.includes(s.dia)) errores.push(`Elige el día del show ${i + 1}.`);
     if (!limpio(s.evento)) errores.push(`Escribe qué hay en el show ${i + 1} (ej. "Jam session").`);
@@ -333,6 +338,8 @@ function datosBar(d: DatosLocal) {
     comuna: ubicarComuna(d.comuna).comuna ?? d.comuna,
     direccion: limpio(d.direccion),
     imagenUrl: oNulo(d.imagenUrl),
+    imagenFoco: limpio(d.imagenUrl) ? oNulo(d.imagenFoco) : null,
+    fotos: d.fotos.filter(Boolean),
     horario: oNulo(d.horario),
     telefono: oNulo(d.telefono),
     instagram: oNulo(d.instagram),
@@ -343,19 +350,36 @@ function datosBar(d: DatosLocal) {
   };
 }
 
+// La dirección de la ficha (/locales/la-batuta): el nombre, y si ya existe, con -2, -3...
+async function slugLibreLocal(nombre: string): Promise<string> {
+  const base = slugDe(nombre) || "local";
+  const usados = new Set((await prisma.bar.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } })).map((b) => b.slug));
+  if (!usados.has(base)) return base;
+  let n = 2;
+  while (usados.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
 export async function guardarLocal(d: DatosLocal, id?: number): Promise<number> {
   const programacion = d.programacion.map((s) => ({ dia: s.dia, evento: limpio(s.evento), hora: s.hora }));
   if (id == null) {
-    const b = await prisma.bar.create({ data: { ...datosBar(d), programacion: { create: programacion } } });
+    const b = await prisma.bar.create({ data: { ...datosBar(d), slug: await slugLibreLocal(d.nombre), programacion: { create: programacion } } });
     return b.id;
   }
+  // Los locales anteriores a las fichas reciben su dirección al guardarlos; después no cambia.
+  const actual = await prisma.bar.findUnique({ where: { id }, select: { slug: true } });
+  const slug = actual?.slug ?? (await slugLibreLocal(d.nombre));
   await prisma.$transaction([
     prisma.showBar.deleteMany({ where: { barId: id } }),
     // Al editar un local de ejemplo deja de ser ejemplo: ya tiene datos reales.
-    prisma.bar.update({ where: { id }, data: { ...datosBar(d), esEjemplo: false, programacion: { create: programacion } } }),
+    prisma.bar.update({ where: { id }, data: { ...datosBar(d), slug, esEjemplo: false, programacion: { create: programacion } } }),
   ]);
   await borrarFotosSinUso();
   return id;
+}
+
+export async function slugDelLocal(id: number): Promise<string | null> {
+  return (await prisma.bar.findUnique({ where: { id }, select: { slug: true } }))?.slug ?? null;
 }
 
 export async function listarLocales() {
@@ -371,6 +395,7 @@ export async function listarLocales() {
     visible: b.activo,
     esEjemplo: b.esEjemplo,
     imagen: b.imagenUrl,
+    slug: b.slug,
   }));
 }
 
@@ -388,6 +413,8 @@ export async function leerLocal(id: number): Promise<DatosLocal | null> {
     comuna: lugar.comuna ?? b.comuna,
     direccion: b.direccion ?? "",
     imagenUrl: b.imagenUrl ?? "",
+    imagenFoco: b.imagenFoco ?? "",
+    fotos: b.fotos,
     horario: b.horario ?? "",
     telefono: b.telefono ?? "",
     instagram: b.instagram ?? "",
@@ -456,14 +483,19 @@ export async function borrarFotosSinUso() {
     const viejas = await prisma.imagen.findMany({ where: { creadoEn: { lt: ayer } }, select: { id: true } });
     if (viejas.length === 0) return;
     const urls = viejas.map((i) => `/imagenes/${i.id}`);
-    const [eventos, bares, artistas, historial, medios] = await Promise.all([
+    const [eventos, bares, galeriasBares, artistas, historial, medios] = await Promise.all([
       prisma.evento.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.bar.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
+      prisma.bar.findMany({ where: { fotos: { hasSome: urls } }, select: { fotos: true } }),
       prisma.artista.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.artistaHistorial.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.artistaMedio.findMany({ where: { url: { in: urls } }, select: { url: true } }),
     ]);
-    const enUso = new Set([...eventos, ...bares, ...artistas, ...historial].map((x) => x.imagenUrl).concat(medios.map((m) => m.url)));
+    const enUso = new Set(
+      [...eventos, ...bares, ...artistas, ...historial]
+        .map((x) => x.imagenUrl)
+        .concat(medios.map((m) => m.url), galeriasBares.flatMap((b) => b.fotos)),
+    );
     await prisma.imagen.deleteMany({ where: { id: { in: viejas.filter((i) => !enUso.has(`/imagenes/${i.id}`)).map((i) => i.id) } } });
   } catch (err) {
     console.error("[panel] No se pudieron borrar las fotos sin uso:", err);

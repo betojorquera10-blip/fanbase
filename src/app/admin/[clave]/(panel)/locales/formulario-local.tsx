@@ -11,6 +11,9 @@ import { NIVELES_PRECIO, TIPOS_LOCAL } from "@/lib/admin/opciones";
 import type { DatosLocal } from "@/lib/admin/manuales";
 import { guardarLocalAccion } from "../acciones";
 import { Errores, SelectorRegionComuna, SubirFoto, useClave, useEnvio } from "../componentes";
+import { EncuadreFoto } from "../encuadre-foto";
+import { GaleriaFotos } from "../galeria-fotos";
+import { MAX_FOTOS_GALERIA } from "@/lib/artistas-comun";
 
 interface Props {
   inicial: DatosLocal;
@@ -27,7 +30,9 @@ function Formulario({ inicial, id, generos }: Props) {
   const clave = useClave();
   const [d, setD] = useState<DatosLocal>(inicial);
   const { estado, pendiente, enviar } = useEnvio();
-  const [subiendo, setSubiendo] = useState(false);
+  // Cuántas fotos van subiendo (pueden ser varias a la vez).
+  const [subiendo, setSubiendo] = useState(0);
+  const alSubir = (s: boolean) => setSubiendo((n) => Math.max(0, n + (s ? 1 : -1)));
   const cambiar = (parcial: Partial<DatosLocal>) => setD((x) => ({ ...x, ...parcial }));
   const cambiarShow = (i: number, parcial: Partial<DatosLocal["programacion"][number]>) =>
     cambiar({ programacion: d.programacion.map((s, k) => (k === i ? { ...s, ...parcial } : s)) });
@@ -97,8 +102,18 @@ function Formulario({ inicial, id, generos }: Props) {
       </fieldset>
 
       <fieldset>
-        <legend>3. Foto</legend>
-        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl })} onSubiendo={setSubiendo} texto="Fachada, interior o un plato. Mejor horizontal." />
+        <legend>3. Fotos</legend>
+        {/* Foto nueva: el encuadre anterior era de otra foto, vuelve al centro. */}
+        <SubirFoto url={d.imagenUrl} onCambio={(imagenUrl) => cambiar({ imagenUrl, imagenFoco: "" })} onSubiendo={alSubir} texto="Foto principal: la de la tarjeta y arriba de la ficha. Mejor horizontal." />
+        {d.imagenUrl && <EncuadreFoto url={d.imagenUrl} foco={d.imagenFoco} onCambio={(imagenFoco) => cambiar({ imagenFoco })} />}
+        <h3>Galería de la ficha ({d.fotos.length}/{MAX_FOTOS_GALERIA})</h3>
+        <GaleriaFotos
+          fotos={d.fotos}
+          onCambio={(fotos) => cambiar({ fotos })}
+          onAgregar={(url) => setD((x) => ({ ...x, fotos: [...x.fotos, url] }))}
+          onSubiendo={alSubir}
+          texto="Escenario, ambiente, público, fachada. Se agregan de a una."
+        />
       </fieldset>
 
       <fieldset>
@@ -158,7 +173,7 @@ function Formulario({ inicial, id, generos }: Props) {
 
       <Errores errores={estado.errores} />
       <div className="adm-botonera">
-        <button className="primary" disabled={pendiente || subiendo}>{subiendo ? "Subiendo la foto…" : pendiente ? "Guardando…" : id ? "Guardar cambios" : "Publicar local"}</button>
+        <button className="primary" disabled={pendiente || subiendo > 0}>{subiendo > 0 ? "Subiendo fotos…" : pendiente ? "Guardando…" : id ? "Guardar cambios" : "Publicar local"}</button>
         <Link className="ghost" href={`/admin/${clave}/locales`}>Cancelar</Link>
       </div>
     </form>

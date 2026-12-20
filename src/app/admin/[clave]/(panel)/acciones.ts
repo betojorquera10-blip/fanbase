@@ -17,6 +17,7 @@ import {
   borrarArtista, buscarEventosParaVincular, cambiarVisibilidadArtista, existeArtista, guardarArtista, limpiarArtista, validarArtista,
   vincularEvento, type DatosArtista, type EventoVinculado,
 } from "@/lib/admin/artistas";
+import { buscarRecintos, existeRecinto, vincularRecinto, type RecintoPanel } from "@/lib/admin/locales";
 
 export interface Estado {
   errores: Errores;
@@ -87,8 +88,29 @@ export async function guardarLocalAccion(clave: string, id: number | null, escri
     const errores = validarLocal(datos);
     if (errores.length) return { errores };
     if (id != null && !(await leerLocal(id))) return { errores: ["Este local ya no existe: alguien lo borró. Para publicarlo, créalo como local nuevo."] };
-    await guardarLocal(datos, id ?? undefined);
-    return listo({ ir: `/admin/${clave}/locales?listo=${id ? "editado" : "creado"}` });
+    const nuevo = await guardarLocal(datos, id ?? undefined);
+    // Al crearlo se sigue editando: ahí se vinculan sus lugares de las ticketeras.
+    return listo({ ir: id ? `/admin/${clave}/locales?listo=editado` : `/admin/${clave}/locales/${nuevo}?listo=creado` });
+  });
+}
+
+export async function buscarRecintosAccion(clave: string, barId: number, texto: string): Promise<{ recintos: RecintoPanel[]; error?: string }> {
+  try {
+    if (!(await haySesion(clave))) return { recintos: [], error: SIN_SESION };
+    return await buscarRecintos(barId, texto);
+  } catch (err) {
+    console.error("[panel]", err);
+    return { recintos: [], error: "No se pudo buscar. Intenta de nuevo en un momento." };
+  }
+}
+
+// barId null = quitar el vínculo.
+export async function vincularRecintoAccion(clave: string, recintoId: number, barId: number | null): Promise<Estado> {
+  return conSesion(clave, async () => {
+    if (!(await existeRecinto(recintoId))) return { errores: ["Ese lugar ya no existe. Recarga la página."] };
+    if (barId != null && !(await leerLocal(barId))) return { errores: ["Este local ya no existe: alguien lo borró."] };
+    await vincularRecinto(recintoId, barId);
+    return listo();
   });
 }
 

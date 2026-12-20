@@ -41,6 +41,7 @@ export default async function Locales({ params, searchParams }: PageProps<"/admi
                 </span>
                 <span className="muted">
                   {l.musicaEnVivo ? `Música en vivo · ${l.shows} ${l.shows === 1 ? "show semanal" : "shows semanales"}` : "Sin música en vivo"}
+                  {l.slug && <>{" · "}<a href={`/locales/${l.slug}`} target="_blank" rel="noopener">Ver ficha ↗</a></>}
                   {!l.visible && " · Oculto"}
                 </span>
               </div>

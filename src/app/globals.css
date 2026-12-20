@@ -84,7 +84,27 @@ h1 { font-size: clamp(34px, 7vw, 72px); line-height: .98; margin: 10px 0 14px; m
 .limpiar:hover:not(:disabled) { border-color: var(--danger); color: var(--danger) }
 .limpiar:disabled { opacity: .35; cursor: default }
 .search-panel > .searchbox { margin-bottom: 10px }
-.filter-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px }
+.filter-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px }
+/* Filtro «Local o recinto»: campo con sugerencias */
+.filtro-lugar { position: relative; min-width: 0 }
+.filtro-lugar .filter-select { padding: 14px; font: inherit; font-size: inherit }
+.filtro-lugar-elegido {
+  display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 8px 0 14px;
+  background: rgba(124, 92, 255, .14); border: 1px solid var(--accent); border-radius: 16px; min-height: 48px
+}
+.filtro-lugar-elegido span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.filtro-lugar-elegido button { background: none; border: none; color: var(--text); padding: 6px 8px; border-radius: 10px; cursor: pointer }
+.filtro-lugar-elegido button:hover { background: rgba(255, 255, 255, .08) }
+.filtro-lugar-lista {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; min-width: 260px;
+  list-style: none; margin: 0; padding: 6px; background: #15151a; border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: var(--shadow); max-height: 340px; overflow: auto
+}
+.filtro-lugar-lista li { display: grid; gap: 2px; padding: 9px 10px; border-radius: 10px; cursor: pointer; font-size: 14px }
+.filtro-lugar-lista li span { color: var(--muted); font-size: 12px }
+.filtro-lugar-lista li em { color: var(--accent2); font-style: normal }
+.filtro-lugar-lista li.activo { background: rgba(124, 92, 255, .18) }
+.filtro-lugar-lista .filtro-lugar-vacio { color: var(--muted); cursor: default }
 .filter-select:disabled { opacity: .45 }
 .separador { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px }
 .chip-gratis.active { background: var(--success); color: #062b16 }
@@ -490,3 +510,17 @@ h1 { font-size: clamp(34px, 7vw, 72px); line-height: .98; margin: 10px 0 14px; m
 .adm-historial { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px }
 .adm-conciertos { margin-top: 24px }
 .adm-conciertos h3 { margin: 22px 0 4px; font-size: 17px }
+
+/* Ficha de un local */
+.ficha-local-datos { margin-top: 0 }
+.ficha-local-datos .detail-box { display: grid; gap: 4px }
+.ficha-local-datos a { color: inherit }
+.ficha-mapa { width: 100%; aspect-ratio: 16 / 7; border: 1px solid var(--line); border-radius: 18px; display: block }
+.ficha-mapa-vista {
+  display: flex; align-items: center; justify-content: center; gap: 10px; background: #15151a; color: var(--text);
+  font-size: 16px; cursor: pointer; transition: .2s ease
+}
+.ficha-mapa-vista:hover { border-color: var(--accent) }
+@media (max-width: 640px) {
+  .ficha-mapa { aspect-ratio: 4 / 3 }
+}
