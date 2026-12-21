@@ -287,6 +287,13 @@ h1 { font-size: clamp(34px, 7vw, 72px); line-height: .98; margin: 10px 0 14px; m
 }
 .nav-link.active { background: var(--accent); color: #fff; border-color: transparent }
 .adm-nav { flex-wrap: wrap; justify-content: flex-end }
+/* En el celular el menú del sitio se esconde (usa la barra de abajo); el del
+   panel no tiene barra, así que baja a su propia fila bajo la marca y «Salir». */
+@media (max-width: 640px) {
+  .adm-header { flex-wrap: wrap; row-gap: 10px }
+  .nav.adm-nav { display: flex; order: 3; width: 100%; justify-content: flex-start; gap: 6px }
+  .adm-nav .nav-link { padding: 8px 12px; font-size: 13px; white-space: nowrap }
+}
 .adm section { margin-top: 28px }
 .adm-cargando { padding-top: 40px; color: var(--muted) }
 .adm-sesion { display: flex; align-items: center; gap: 10px; font-size: 14px; white-space: nowrap }

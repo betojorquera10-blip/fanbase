@@ -21,7 +21,7 @@ async function Marco({ children, params }: { children: React.ReactNode; params: 
   return (
     <>
       <header>
-        <div className="header-inner">
+        <div className="header-inner adm-header">
           <div className="brand">
             <div className="brand-mark">F</div>
             <div>
