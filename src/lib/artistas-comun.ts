@@ -88,3 +88,22 @@ export function posicionFoco(foco: string | null | undefined): string {
 export const MAX_FOTOS_GALERIA = 8;
 export const MAX_VIDEOS = 6;
 export const MAX_FRASE = 90; // frase corta de la tarjeta
+
+// Sugerencias para el campo de instrumentos del panel (se puede escribir otro).
+export const INSTRUMENTOS = [
+  "Voz", "Coros", "Guitarra", "Guitarra eléctrica", "Guitarra acústica", "Bajo", "Batería", "Percusión",
+  "Teclados", "Piano", "Sintetizador", "Saxofón", "Trompeta", "Trombón", "Violín", "Viola", "Violonchelo",
+  "Contrabajo", "Flauta", "Clarinete", "Acordeón", "Charango", "Cuatro", "Ukelele", "Armónica", "DJ", "Programación",
+];
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mesAnio = (f: string) => `${MESES[Number(f.slice(5, 7)) - 1]} ${f.slice(0, 4)}`;
+
+// Período de un integrante para la ficha: "Desde marzo 2019", "Marzo 2015 – junio 2019",
+// "Hasta junio 2019". Vacío si no hay fechas.
+export function periodoIntegrante(desde: string | null, hasta: string | null, activo: boolean): string {
+  const t = activo || !hasta
+    ? desde ? `Desde ${mesAnio(desde)}` : ""
+    : desde ? `${mesAnio(desde)} – ${mesAnio(hasta)}` : `Hasta ${mesAnio(hasta)}`;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

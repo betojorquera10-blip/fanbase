@@ -470,7 +470,18 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
           </div>
         </section>
 
-        {/* Antes de los conciertos: la idea es que se descubran. */}
+        {verConciertos && (
+          <SeccionEventos
+            key={`conciertos-${claveFiltros}`}
+            titulo="Conciertos"
+            subtitulo="Shows, tributos y eventos musicales."
+            vacio="No hay conciertos que coincidan con esos filtros."
+            grupos={conciertos}
+            onAbrir={(f) => setSeleccion({ tipo: "evento", item: f[0], funciones: f })}
+          />
+        )}
+
+        {/* Entre los conciertos y la cultura: quien busca música los ve enseguida. */}
         {verArtistas && (
           <SeccionArtistas
             key={`artistas-${vista}-${claveFiltros}`}
@@ -483,17 +494,6 @@ export function Explorador({ eventos: cartelera, bares, artistas }: { eventos: E
               soloGratis ? "No hay artistas que toquen sin costo con esos filtros." :
               "No hay artistas que coincidan con esos filtros."
             }
-          />
-        )}
-
-        {verConciertos && (
-          <SeccionEventos
-            key={`conciertos-${claveFiltros}`}
-            titulo="Conciertos"
-            subtitulo="Shows, tributos y eventos musicales."
-            vacio="No hay conciertos que coincidan con esos filtros."
-            grupos={conciertos}
-            onAbrir={(f) => setSeleccion({ tipo: "evento", item: f[0], funciones: f })}
           />
         )}
 

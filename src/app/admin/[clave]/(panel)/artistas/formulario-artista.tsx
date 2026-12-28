@@ -7,8 +7,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { DatosArtista } from "@/lib/admin/artistas";
-import { idYoutube, MAX_FOTOS_GALERIA, MAX_FRASE, MAX_VIDEOS, TARIFAS } from "@/lib/artistas-comun";
+import type { DatosArtista, Integrante } from "@/lib/admin/artistas";
+import { idYoutube, INSTRUMENTOS, MAX_FOTOS_GALERIA, MAX_FRASE, MAX_VIDEOS, TARIFAS } from "@/lib/artistas-comun";
 import { guardarArtistaAccion } from "../acciones";
 import { EncuadreFoto } from "../encuadre-foto";
 import { GaleriaFotos } from "../galeria-fotos";
@@ -27,6 +27,10 @@ export function FormularioArtista(props: Props) {
 
 type Concierto = DatosArtista["historial"][number];
 
+const INTEGRANTE_VACIO: Integrante = {
+  nombre: "", fotoUrl: "", instrumentos: "", equipos: "", telefonos: "", correo: "", linkedin: "", activo: true, desde: "", hasta: "",
+};
+
 function Formulario({ inicial, id, generos }: Props) {
   const clave = useClave();
   const [d, setD] = useState<DatosArtista>(inicial);
@@ -37,6 +41,15 @@ function Formulario({ inicial, id, generos }: Props) {
   const cambiar = (parcial: Partial<DatosArtista>) => setD((x) => ({ ...x, ...parcial }));
   const cambiarConcierto = (i: number, parcial: Partial<Concierto>) =>
     setD((x) => ({ ...x, historial: x.historial.map((h, k) => (k === i ? { ...h, ...parcial } : h)) }));
+  const cambiarIntegrante = (i: number, parcial: Partial<Integrante>) =>
+    setD((x) => ({ ...x, integrantes: x.integrantes.map((m, k) => (k === i ? { ...m, ...parcial } : m)) }));
+  // Cambia de lugar al integrante i con el de al lado (-1 arriba, +1 abajo).
+  const moverIntegrante = (i: number, paso: -1 | 1) =>
+    setD((x) => {
+      const lista = [...x.integrantes];
+      [lista[i], lista[i + paso]] = [lista[i + paso], lista[i]];
+      return { ...x, integrantes: lista };
+    });
 
   return (
     <form
@@ -156,7 +169,56 @@ function Formulario({ inicial, id, generos }: Props) {
       </fieldset>
 
       <fieldset>
-        <legend>7. Conciertos anteriores</legend>
+        <legend>7. Integrantes ({d.integrantes.filter((m) => m.activo).length} activos)</legend>
+        <p className="muted">
+          En la ficha pública solo salen la foto, el nombre, los instrumentos y el período. Teléfonos, correo, LinkedIn y equipos
+          quedan solo en el panel.
+        </p>
+        <datalist id="instrumentos-integrante">{INSTRUMENTOS.map((t) => <option key={t} value={t} />)}</datalist>
+        {d.integrantes.map((m, i) => (
+          <div key={i} className="adm-historial adm-integrante">
+            <div className="adm-fila">
+              <label className="adm-campo adm-crece"><span>Nombre *</span><input value={m.nombre} onChange={(ev) => cambiarIntegrante(i, { nombre: ev.target.value })} placeholder="Ej. Camila Rojas" /></label>
+              <label className="adm-campo adm-crece">
+                <span>Instrumentos (separados por coma)</span>
+                <input value={m.instrumentos} onChange={(ev) => cambiarIntegrante(i, { instrumentos: ev.target.value })} list="instrumentos-integrante" placeholder="Ej. Guitarra, Voz" />
+              </label>
+              <span className="adm-orden">
+                <button type="button" className="adm-link" disabled={i === 0} onClick={() => moverIntegrante(i, -1)} aria-label={`Subir a ${m.nombre || `integrante ${i + 1}`}`}>↑</button>
+                <button type="button" className="adm-link" disabled={i === d.integrantes.length - 1} onClick={() => moverIntegrante(i, 1)} aria-label={`Bajar a ${m.nombre || `integrante ${i + 1}`}`}>↓</button>
+                <button type="button" className="adm-link adm-quitar" onClick={() => cambiar({ integrantes: d.integrantes.filter((_, k) => k !== i) })}>Quitar</button>
+              </span>
+            </div>
+            <SubirFoto url={m.fotoUrl} onCambio={(fotoUrl) => cambiarIntegrante(i, { fotoUrl })} onSubiendo={alSubir} texto="Foto del integrante (opcional). Mejor cuadrada, con la cara al centro." />
+            <div className="adm-fila">
+              <label className="adm-campo adm-crece"><span>Teléfonos</span><input value={m.telefonos} onChange={(ev) => cambiarIntegrante(i, { telefonos: ev.target.value })} placeholder="Ej. +56 9 1234 5678" /></label>
+              <label className="adm-campo adm-crece"><span>Correo</span><input type="email" value={m.correo} onChange={(ev) => cambiarIntegrante(i, { correo: ev.target.value })} placeholder="nombre@correo.cl" /></label>
+              <label className="adm-campo adm-crece"><span>LinkedIn</span><input type="url" value={m.linkedin} onChange={(ev) => cambiarIntegrante(i, { linkedin: ev.target.value })} placeholder="https://www.linkedin.com/in/..." /></label>
+            </div>
+            <label className="adm-campo adm-ancho">
+              <span>Equipos que tiene</span>
+              <textarea rows={3} value={m.equipos} onChange={(ev) => cambiarIntegrante(i, { equipos: ev.target.value })} placeholder="Ej. Guitarra Fender Stratocaster, amplificador Vox AC30, pedalera Boss GT-1…" />
+            </label>
+            <div className="adm-fila">
+              <label className="adm-check">
+                <input type="checkbox" checked={m.activo} onChange={(ev) => cambiarIntegrante(i, { activo: ev.target.checked })} /> Integrante activo
+              </label>
+              <label className="adm-campo"><span>En el grupo desde</span><input type="date" value={m.desde} onChange={(ev) => cambiarIntegrante(i, { desde: ev.target.value })} /></label>
+              {m.activo ? (
+                <label className="adm-campo"><span>Hasta</span><input value="Hasta el día de hoy" disabled /></label>
+              ) : (
+                <label className="adm-campo"><span>Se fue el</span><input type="date" value={m.hasta} onChange={(ev) => cambiarIntegrante(i, { hasta: ev.target.value })} /></label>
+              )}
+            </div>
+          </div>
+        ))}
+        <button type="button" className="ghost" onClick={() => cambiar({ integrantes: [...d.integrantes, INTEGRANTE_VACIO] })}>
+          + Agregar integrante
+        </button>
+      </fieldset>
+
+      <fieldset>
+        <legend>8. Conciertos anteriores</legend>
         <p className="muted">
           Shows que ya pasaron y no están en la cartelera, con una foto si la hay. Los conciertos vinculados que ya pasaron se suman solos al historial.
         </p>
@@ -181,7 +243,7 @@ function Formulario({ inicial, id, generos }: Props) {
       </fieldset>
 
       <fieldset>
-        <legend>8. Publicación</legend>
+        <legend>9. Publicación</legend>
         <label className="adm-check">
           <input type="checkbox" checked={d.visible} onChange={(ev) => cambiar({ visible: ev.target.checked })} /> Visible en el sitio
         </label>

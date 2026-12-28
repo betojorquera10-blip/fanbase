@@ -101,5 +101,6 @@ export const ARTISTA_VACIO: DatosArtista = {
   fotos: [],
   videos: [],
   historial: [],
+  integrantes: [],
   visible: true,
 };

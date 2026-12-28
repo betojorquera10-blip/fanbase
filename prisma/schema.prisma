@@ -337,9 +337,10 @@ model Artista {
   creadoEn      DateTime @default(now()) @map("creado_en")
   actualizadoEn DateTime @default(now()) @updatedAt @map("actualizado_en")
 
-  medios    ArtistaMedio[]
-  historial ArtistaHistorial[]
-  eventos   Evento[]
+  medios      ArtistaMedio[]
+  historial   ArtistaHistorial[]
+  integrantes ArtistaIntegrante[]
+  eventos     Evento[]
 
   @@map("artistas")
 }
@@ -371,6 +372,29 @@ model ArtistaHistorial {
 
   @@index([artistaId])
   @@map("artistas_historial")
+}
+
+// Integrantes del grupo, actuales y antiguos. En la ficha pública solo salen
+// foto, nombre, instrumentos y período: teléfonos, correo, LinkedIn y equipos
+// son datos internos del panel.
+model ArtistaIntegrante {
+  id           Int      @id @default(autoincrement())
+  artistaId    Int      @map("artista_id")
+  artista      Artista  @relation(fields: [artistaId], references: [id], onDelete: Cascade)
+  nombre       String
+  fotoUrl      String?  @map("foto_url")
+  instrumentos String[] @default([]) // ["Guitarra", "Voz"]
+  equipos      String? // guitarras, amplificadores, pedales…
+  telefonos    String?
+  correo       String?
+  linkedin     String?
+  activo       Boolean  @default(true) // false = ya no está en el grupo
+  desde        String? // "YYYY-MM-DD"
+  hasta        String? // "YYYY-MM-DD"; null con activo = hasta el día de hoy
+  orden        Int      @default(0)
+
+  @@index([artistaId])
+  @@map("artistas_integrantes")
 }
 
 // Fotos subidas desde el panel (afiches de eventos y fotos de locales). Se

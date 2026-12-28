@@ -483,18 +483,19 @@ export async function borrarFotosSinUso() {
     const viejas = await prisma.imagen.findMany({ where: { creadoEn: { lt: ayer } }, select: { id: true } });
     if (viejas.length === 0) return;
     const urls = viejas.map((i) => `/imagenes/${i.id}`);
-    const [eventos, bares, galeriasBares, artistas, historial, medios] = await Promise.all([
+    const [eventos, bares, galeriasBares, artistas, historial, medios, integrantes] = await Promise.all([
       prisma.evento.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.bar.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.bar.findMany({ where: { fotos: { hasSome: urls } }, select: { fotos: true } }),
       prisma.artista.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.artistaHistorial.findMany({ where: { imagenUrl: { in: urls } }, select: { imagenUrl: true } }),
       prisma.artistaMedio.findMany({ where: { url: { in: urls } }, select: { url: true } }),
+      prisma.artistaIntegrante.findMany({ where: { fotoUrl: { in: urls } }, select: { fotoUrl: true } }),
     ]);
     const enUso = new Set(
       [...eventos, ...bares, ...artistas, ...historial]
         .map((x) => x.imagenUrl)
-        .concat(medios.map((m) => m.url), galeriasBares.flatMap((b) => b.fotos)),
+        .concat(medios.map((m) => m.url), galeriasBares.flatMap((b) => b.fotos), integrantes.map((x) => x.fotoUrl)),
     );
     await prisma.imagen.deleteMany({ where: { id: { in: viejas.filter((i) => !enUso.has(`/imagenes/${i.id}`)).map((i) => i.id) } } });
   } catch (err) {

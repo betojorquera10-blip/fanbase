@@ -105,6 +105,19 @@ async function Ficha({ params }: { params: PageProps<"/artistas/[slug]">["params
         </section>
       )}
 
+      {a.integrantes.length > 0 && (
+        <section className="ficha-seccion">
+          <h2>Integrantes</h2>
+          <Integrantes lista={a.integrantes.filter((m) => m.activo)} />
+          {a.integrantes.some((m) => !m.activo) && (
+            <>
+              <h3 className="ficha-subtitulo">Ex integrantes</h3>
+              <Integrantes lista={a.integrantes.filter((m) => !m.activo)} />
+            </>
+          )}
+        </section>
+      )}
+
       <section className="ficha-seccion">
         <h2>Próximos conciertos</h2>
         {a.proximos.length === 0 ? (
@@ -192,6 +205,25 @@ function Redes({ a }: { a: FichaArtista }) {
   return (
     <div className="ficha-redes">
       {links.map((l) => <a key={l.nombre} className="ghost" href={l.href} target="_blank" rel="noopener noreferrer">{l.nombre} ↗</a>)}
+    </div>
+  );
+}
+
+function Integrantes({ lista }: { lista: FichaArtista["integrantes"] }) {
+  if (lista.length === 0) return null;
+  return (
+    <div className="ficha-integrantes">
+      {lista.map((m) => (
+        <div key={m.id} className={`ficha-integrante ${m.activo ? "" : "ex"}`}>
+          <div className="ficha-integrante-foto">
+            {/* eslint-disable-next-line @next/next/no-img-element -- foto subida desde el panel */}
+            {m.foto ? <img src={m.foto} alt="" loading="lazy" /> : <span aria-hidden>{m.nombre.charAt(0).toUpperCase()}</span>}
+          </div>
+          <strong>{m.nombre}</strong>
+          {m.instrumentos.length > 0 && <span className="muted">{m.instrumentos.join(" · ")}</span>}
+          {m.periodo && <small className="muted">{m.periodo}</small>}
+        </div>
+      ))}
     </div>
   );
 }

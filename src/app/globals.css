@@ -480,6 +480,12 @@ h1 { font-size: clamp(34px, 7vw, 72px); line-height: .98; margin: 10px 0 14px; m
 .ficha-foto { padding: 0; border: none; border-radius: 14px; overflow: hidden; aspect-ratio: 1; background: var(--card2); cursor: zoom-in }
 .ficha-foto img { width: 100%; height: 100%; object-fit: cover; display: block; transition: .2s ease }
 .ficha-foto:hover img { transform: scale(1.04) }
+.ficha-integrantes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px }
+.ficha-integrante { display: grid; justify-items: center; gap: 4px; text-align: center; padding: 16px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 16px }
+.ficha-integrante-foto { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: var(--card2); display: grid; place-items: center; font-size: 34px; font-weight: 800; color: var(--muted); margin-bottom: 6px }
+.ficha-integrante-foto img { width: 100%; height: 100%; object-fit: cover; display: block }
+.ficha-integrante.ex .ficha-integrante-foto { width: 72px; height: 72px; font-size: 26px; filter: grayscale(1) }
+.ficha-subtitulo { font-size: 17px; margin: 22px 0 10px; color: var(--muted) }
 .ficha-historial { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
 .ficha-historial-item { display: flex; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden }
 .ficha-historial-foto { width: 120px; flex: none; background: var(--card2); display: grid; place-items: center; color: var(--muted); font-weight: 800 }
@@ -515,6 +521,8 @@ h1 { font-size: clamp(34px, 7vw, 72px); line-height: .98; margin: 10px 0 14px; m
 }
 .adm-video-vista img { width: 100%; height: 100%; object-fit: cover }
 .adm-historial { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px }
+.adm-orden { display: inline-flex; gap: 12px; align-items: center; padding-bottom: 10px }
+.adm-orden .adm-link:disabled { opacity: .3; cursor: default }
 .adm-conciertos { margin-top: 24px }
 .adm-conciertos h3 { margin: 22px 0 4px; font-size: 17px }
 

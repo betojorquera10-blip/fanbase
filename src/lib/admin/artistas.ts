@@ -31,7 +31,22 @@ export interface DatosArtista {
   fotos: string[];
   videos: string[];
   historial: { fecha: string; lugar: string; comuna: string; descripcion: string; imagenUrl: string }[];
+  integrantes: Integrante[];
   visible: boolean;
+}
+
+// En la ficha pública solo salen foto, nombre, instrumentos y período.
+export interface Integrante {
+  nombre: string;
+  fotoUrl: string;
+  instrumentos: string; // "Guitarra, Voz": se guarda como lista
+  equipos: string;
+  telefonos: string;
+  correo: string;
+  linkedin: string;
+  activo: boolean;
+  desde: string; // "YYYY-MM-DD" o ""
+  hasta: string; // "YYYY-MM-DD" o ""; con activo no se usa (hasta el día de hoy)
 }
 
 
@@ -41,6 +56,7 @@ const oNulo = (t: string | undefined | null) => limpio(t) || null;
 const esLink = (t: string) => /^https?:\/\/\S+\.\S+/.test(t);
 const esFecha = (t: string) => /^\d{4}-\d{2}-\d{2}$/.test(t) && new Date(`${t}T12:00:00Z`).toJSON()?.slice(0, 10) === t;
 const separarEstilos = (t: string) => [...new Set(t.split(",").map((x) => x.trim()).filter(Boolean))];
+const esCorreo = (t: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t);
 
 // Filas vacías (ej. un video agregado y no completado) no se validan ni se guardan.
 export function limpiarArtista(d: DatosArtista): DatosArtista {
@@ -49,6 +65,9 @@ export function limpiarArtista(d: DatosArtista): DatosArtista {
     fotos: d.fotos.filter(Boolean),
     videos: d.videos.map(limpio).filter(Boolean),
     historial: d.historial.filter((h) => limpio(h.fecha) || limpio(h.lugar) || limpio(h.descripcion) || h.imagenUrl),
+    integrantes: d.integrantes.filter((x) =>
+      [x.nombre, x.fotoUrl, x.instrumentos, x.equipos, x.telefonos, x.correo, x.linkedin, x.desde, x.hasta].some((t) => limpio(t)),
+    ),
   };
 }
 
@@ -77,6 +96,19 @@ export function validarArtista(d: DatosArtista): Errores {
     if (!esFecha(h.fecha)) errores.push(`Elige la fecha del ${n}.`);
     else if (h.fecha > hoy) errores.push(`La fecha del ${n} todavía no llega: los próximos conciertos se cargan como evento.`);
     if (!limpio(h.lugar)) errores.push(`Escribe dónde fue el ${n}.`);
+  });
+  d.integrantes.forEach((x, i) => {
+    const n = limpio(x.nombre) ? `de ${limpio(x.nombre)}` : `del integrante ${i + 1}`;
+    if (!limpio(x.nombre)) errores.push(`Escribe el nombre del integrante ${i + 1}.`);
+    if (limpio(x.correo) && !esCorreo(limpio(x.correo))) errores.push(`El correo ${n} no es válido.`);
+    if (limpio(x.linkedin) && !esLink(limpio(x.linkedin))) errores.push(`El LinkedIn ${n} debe ser un link que empiece con https://`);
+    if (limpio(x.desde) && !esFecha(x.desde)) errores.push(`La fecha de ingreso ${n} no es válida.`);
+    else if (x.desde > hoy) errores.push(`La fecha de ingreso ${n} todavía no llega.`);
+    if (!x.activo && limpio(x.hasta)) {
+      if (!esFecha(x.hasta)) errores.push(`La fecha de salida ${n} no es válida.`);
+      else if (x.hasta > hoy) errores.push(`La fecha de salida ${n} todavía no llega: mientras siga en el grupo, déjalo como integrante activo.`);
+      else if (esFecha(x.desde) && x.hasta < x.desde) errores.push(`La fecha de salida ${n} es anterior a su fecha de ingreso.`);
+    }
   });
   return errores;
 }
@@ -123,17 +155,30 @@ export async function guardarArtista(d: DatosArtista, id?: number): Promise<numb
     descripcion: oNulo(h.descripcion),
     imagenUrl: oNulo(h.imagenUrl),
   }));
+  const integrantes = d.integrantes.map((x, orden) => ({
+    nombre: limpio(x.nombre),
+    fotoUrl: oNulo(x.fotoUrl),
+    instrumentos: separarEstilos(x.instrumentos),
+    equipos: oNulo(x.equipos),
+    telefonos: oNulo(x.telefonos),
+    correo: oNulo(x.correo),
+    linkedin: oNulo(x.linkedin),
+    activo: x.activo,
+    desde: oNulo(x.desde),
+    hasta: x.activo ? null : oNulo(x.hasta), // activo = hasta el día de hoy
+    orden,
+  }));
+  const hijos = { medios: { create: medios }, historial: { create: historial }, integrantes: { create: integrantes } };
   const guardado = await prisma.$transaction(async (tx) => {
     if (id == null) {
-      const a = await tx.artista.create({
-        data: { ...datosTabla(d), slug: await slugLibre(d.nombre, tx), medios: { create: medios }, historial: { create: historial } },
-      });
+      const a = await tx.artista.create({ data: { ...datosTabla(d), slug: await slugLibre(d.nombre, tx), ...hijos } });
       return a.id;
     }
-    // Se reemplazan galería e historial completos: así agregar, quitar u ordenar es simple.
+    // Se reemplazan galería, historial e integrantes completos: así agregar, quitar u ordenar es simple.
     await tx.artistaMedio.deleteMany({ where: { artistaId: id } });
     await tx.artistaHistorial.deleteMany({ where: { artistaId: id } });
-    await tx.artista.update({ where: { id }, data: { ...datosTabla(d), medios: { create: medios }, historial: { create: historial } } });
+    await tx.artistaIntegrante.deleteMany({ where: { artistaId: id } });
+    await tx.artista.update({ where: { id }, data: { ...datosTabla(d), ...hijos } });
     return id;
   }, { timeout: 20_000, maxWait: 10_000 });
   await borrarFotosSinUso();
@@ -170,7 +215,7 @@ export async function opcionesArtistas() {
 export async function leerArtista(id: number): Promise<{ datos: DatosArtista; slug: string } | null> {
   const a = await prisma.artista.findUnique({
     where: { id },
-    include: { medios: { orderBy: { orden: "asc" } }, historial: { orderBy: { fecha: "desc" } } },
+    include: { medios: { orderBy: { orden: "asc" } }, historial: { orderBy: { fecha: "desc" } }, integrantes: { orderBy: { orden: "asc" } } },
   });
   if (!a) return null;
   const lugar = ubicarComuna(a.comuna);
@@ -200,6 +245,18 @@ export async function leerArtista(id: number): Promise<{ datos: DatosArtista; sl
         comuna: h.comuna ?? "",
         descripcion: h.descripcion ?? "",
         imagenUrl: h.imagenUrl ?? "",
+      })),
+      integrantes: a.integrantes.map((x) => ({
+        nombre: x.nombre,
+        fotoUrl: x.fotoUrl ?? "",
+        instrumentos: x.instrumentos.join(", "),
+        equipos: x.equipos ?? "",
+        telefonos: x.telefonos ?? "",
+        correo: x.correo ?? "",
+        linkedin: x.linkedin ?? "",
+        activo: x.activo,
+        desde: x.desde ?? "",
+        hasta: x.hasta ?? "",
       })),
       visible: a.activo,
     },

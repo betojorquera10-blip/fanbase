@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { hoyEnChile } from "@/lib/fechas";
 import { ubicarComuna } from "@/lib/regiones";
-import { idYoutube, posicionFoco } from "@/lib/artistas-comun";
+import { idYoutube, periodoIntegrante, posicionFoco } from "@/lib/artistas-comun";
 import { FUENTE_MANUAL } from "@/lib/admin/opciones";
 import { resolverLocales } from "@/lib/bares";
 import { claveLugar } from "@/lib/lugares";
@@ -62,6 +62,7 @@ export async function fichaArtista(slug: string) {
     include: {
       medios: { orderBy: { orden: "asc" } },
       historial: true,
+      integrantes: { orderBy: { orden: "asc" } },
       eventos: {
         include: { recinto: true },
         orderBy: [{ fechaInicio: "asc" }, { hora: "asc" }],
@@ -139,6 +140,15 @@ export async function fichaArtista(slug: string) {
     videos: a.medios.filter((m) => m.tipo === "video").map((m) => idYoutube(m.url)).filter((id): id is string => Boolean(id)),
     proximos: proximosConciertos,
     historial,
+    // Solo lo público: teléfonos, correo, LinkedIn y equipos no salen del panel.
+    integrantes: a.integrantes.map((x) => ({
+      id: x.id,
+      nombre: x.nombre,
+      foto: x.fotoUrl,
+      instrumentos: x.instrumentos,
+      activo: x.activo,
+      periodo: periodoIntegrante(x.desde, x.hasta, x.activo),
+    })),
     actualizado: a.actualizadoEn.toISOString(),
   };
 }

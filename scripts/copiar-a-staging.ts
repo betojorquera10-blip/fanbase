@@ -16,7 +16,7 @@ import { Client } from "pg";
 const TABLAS = [
   "fuentes", "reglas_frecuencia", "bares", "recintos", "artistas", "paginas_fuente", "eventos", "sectores",
   "bares_programacion", "eventos_manuales", "ejecuciones_scraper",
-  "artistas_medios", "artistas_historial",
+  "artistas_medios", "artistas_historial", "artistas_integrantes",
 ];
 // Las fotos del panel no se vuelven a copiar todos los días (pesan): su número
 // nunca se reutiliza, así que basta con agregar las que faltan en staging y
