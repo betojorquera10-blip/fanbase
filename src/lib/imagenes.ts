@@ -12,7 +12,8 @@ export const SERVIDORES_IMAGENES = [
   { hostname: "culturalareina.cl", pathname: "/wp-content/uploads/**" }, // La Reina
   { hostname: "scl.tickethoy.com", pathname: "/images/**" }, // TicketHoy
   { hostname: "images.portaldisc.com", pathname: "/**" }, // PortalTickets
-  { hostname: "rancaguacultura.cl", pathname: "/wp-content/uploads/**" }, // Rancagua
+  // Rancagua no va: su Cloudflare bloquea al servidor (403), así que sus
+  // afiches los carga directo el navegador del visitante, sin optimizar.
   { hostname: "www.institutofrances.cl", pathname: "/wp-content/uploads/**" }, // Instituto Francés
 ];
 
