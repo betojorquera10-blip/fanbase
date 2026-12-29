@@ -26,9 +26,20 @@ const RE_LUGAR = /teatro|medialuna|espacio|centro|plaza|parque|sala|museo|biblio
 export function lugarDelTitulo(titulo: string): string | null {
   const ultimo = titulo.split(/\s+[–—-]\s+/).pop()?.trim() ?? "";
   if (!RE_LUGAR.test(normalizar(ultimo)) || ultimo === titulo.trim()) return null;
-  // "MEDIALUNA DE RANCAGUA" → "Medialuna de Rancagua"
-  return ultimo.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m) => m.toUpperCase()).replace(/\s(De|Del|La|Las|Los|El|Y)\s/g, (m) => m.toLowerCase());
+  return enTitulo(ultimo);
 }
+
+// "MEDIALUNA DE RANCAGUA" → "Medialuna de Rancagua". Mayúscula al inicio de
+// cada palabra (conserva nombres propios) y conectores en minúscula.
+export function enTitulo(t: string): string {
+  return t
+    .toLowerCase()
+    .replace(/(^|[\s«"“(¿¡])(\p{L})/gu, (m) => m.toUpperCase())
+    .replace(/(?<=\s)(De|Del|La|Las|Los|El|Y|E|En|A|Al|Con|Por|Para|O|U)(?=\s)/g, (m) => m.toLowerCase());
+}
+
+// Los tramos del título escritos todo en mayúsculas pasan a escritura normal.
+const sinMayusculas = (t: string) => (/\p{Lu}/u.test(t) && !/\p{Ll}/u.test(t) ? enTitulo(t) : t);
 
 async function listar(urlSitemap: string): Promise<PaginaListada[]> {
   const xml = await descargarHtml(urlSitemap);
@@ -42,8 +53,15 @@ async function listar(urlSitemap: string): Promise<PaginaListada[]> {
 export function nombreLimpio(titulo: string, lugar: string): string {
   const partes = titulo.split(/\s+[–—-]\s+/).map((p) => p.trim()).filter(Boolean);
   const util = partes.filter((p, i) => i === 0 || (!RE_ENTRADAS.test(normalizar(p)) && normalizar(p) !== normalizar(lugar)));
-  return util.join(" – ");
+  return util.map(sinMayusculas).join(" – ");
 }
+
+// La página a veces no trae texto, solo el afiche: categorías vistas en el
+// afiche, por el comienzo del nombre (sin tildes ni mayúsculas).
+const CATEGORIA_POR_NOMBRE: [RegExp, string][] = [
+  [/^«?lumina\b/, "Circo"], // «Lúmina, el gran show»: payasos, acróbatas, fuego (afiche de ene-2027)
+];
+const RE_EXPOSICION = /\b(muestra|exposicion|exhibicion)\b/;
 
 const texto = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -65,7 +83,9 @@ function leer(html: string, pagina: { url: string }): ResultadoPagina {
   const $ = cheerio.load(html);
   const descripcion = textoPlano($(".tribe-events-single-event-description").first().html()) ?? (textoPlano(texto(ld.description)) || null);
   const nombre = nombreLimpio(titulo, nombreLugar);
-  const clase = clasificar([], "", nombre, `${descripcion ?? ""} ${nombreLugar}`);
+  const norma = normalizar(nombre);
+  const fija = CATEGORIA_POR_NOMBRE.find(([re]) => re.test(norma))?.[1] ?? (RE_EXPOSICION.test(norma) ? "Exposición" : null);
+  const clase = fija ? { categoria: fija, genero: null } : clasificar([], "", nombre, `${descripcion ?? ""} ${nombreLugar}`);
   if ("omitir" in clase) return clase;
 
   const gratis = /gratuit|liberad|gratis/.test(normalizar(`${titulo} ${descripcion ?? ""}`));
