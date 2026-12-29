@@ -18,6 +18,12 @@ const REGLAS = [
   { orden: 3, descripcion: "Falta más de 30 días", diasHastaEventoMax: null, horasEntreRevisiones: 168 },
 ];
 
+const FUENTES_SEMANALES = [
+  { id: "portaltickets", nombre: "PortalTickets", urlListado: "https://www.portaldisc.com/lista_eventos" },
+  { id: "rancagua", nombre: "Cultura Rancagua", urlListado: "https://rancaguacultura.cl/wp-sitemap-posts-tribe_events-1.xml" },
+  { id: "institutofrances", nombre: "Instituto Francés", urlListado: "https://www.institutofrances.cl/actividades/eventos/" },
+];
+
 async function main() {
   await prisma.fuente.upsert({
     where: { id: "puntoticket" },
@@ -78,6 +84,12 @@ async function main() {
     update: {},
     create: { id: "tickethoy", nombre: "TicketHoy", urlListado: "https://scl.tickethoy.com/search-home?categoria=&lugar=&dia=", horasEntreListados: 168 },
   });
+
+  // PortalTickets (PortalDisc), Cultura Rancagua e Instituto Francés: el
+  // listado una vez por semana (168 horas), igual que TicketHoy.
+  for (const f of FUENTES_SEMANALES) {
+    await prisma.fuente.upsert({ where: { id: f.id }, update: {}, create: { ...f, horasEntreListados: 168 } });
+  }
 
   for (const regla of REGLAS) {
     await prisma.reglaFrecuencia.upsert({ where: { orden: regla.orden }, update: regla, create: regla });

@@ -5,7 +5,8 @@
 //   npm run scrape -- --forzar              → todo: listados + detalle de todos los eventos activos
 //   npm run scrape -- --forzar-listado      → solo fuerza los listados
 //   npm run scrape -- --limite 10           → máximo 10 páginas de detalle por fuente
-//   npm run scrape -- --fuente ticketplus   → solo una fuente (puntoticket | lascondes | ticketplus | ticketmaster | vitacura | lareina | tickethoy)
+//   npm run scrape -- --fuente ticketplus   → solo una fuente (puntoticket | lascondes | ticketplus | ticketmaster | vitacura | lareina | tickethoy |
+//                                           portaltickets | rancagua | institutofrances)
 //   npm run scrape -- --fuentes a,b         → solo esas fuentes, respetando las desactivadas en el panel
 //   npm run scrape -- --omitir a,b          → todas menos esas (el VPS omite ticketmaster: bloquea
 //                                             las direcciones de servidores, así que la lee el notebook)
@@ -18,6 +19,9 @@ import { sincronizarTicketmaster } from "../src/scraper/ticketmaster";
 import { sincronizarVitacura } from "../src/scraper/vitacura";
 import { sincronizarLaReina } from "../src/scraper/lareina";
 import { sincronizarTicketHoy } from "../src/scraper/tickethoy";
+import { sincronizarPortalTickets } from "../src/scraper/portaltickets";
+import { sincronizarRancagua } from "../src/scraper/rancagua";
+import { sincronizarInstitutoFrances } from "../src/scraper/institutofrances";
 
 const args = process.argv.slice(2);
 const valor = (flag: string) => {
@@ -45,6 +49,9 @@ const FUENTES: Record<string, () => Promise<void>> = {
   vitacura: () => sincronizarVitacura({ forzarListado, forzarDetalles: forzar, limite: Number.isFinite(limite) ? limite : undefined }),
   lareina: () => sincronizarLaReina({ forzarListado, forzarDetalles: forzar, limite: Number.isFinite(limite) ? limite : undefined }),
   tickethoy: () => sincronizarTicketHoy({ forzarListado, forzarDetalles: forzar, limite: Number.isFinite(limite) ? limite : undefined }),
+  portaltickets: () => sincronizarPortalTickets({ forzarListado, forzarDetalles: forzar, limite: Number.isFinite(limite) ? limite : undefined }),
+  rancagua: () => sincronizarRancagua({ forzarListado, forzarDetalles: forzar, limite: Number.isFinite(limite) ? limite : undefined }),
+  institutofrances: () => sincronizarInstitutoFrances({ forzarListado, forzarDetalles: forzar, limite: Number.isFinite(limite) ? limite : undefined }),
 };
 
 async function main() {

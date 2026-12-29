@@ -2,9 +2,9 @@
 // encendido y una vez al día, desde las 10:00 hora de Chile:
 //   1. lee las fuentes (`npm run scrape`, contra DATABASE_URL = producción),
 //   2. copia producción a staging (`npm run copiar-a-staging`).
-// Omite las fuentes de OMITIR_FUENTES (por defecto "ticketmaster": bloquea las
-// direcciones de servidores, así que la sigue leyendo la tarea programada de
-// Windows, scripts/scrape-programado.ps1). Vacía ("") para leerlas todas.
+// Omite las fuentes de OMITIR_FUENTES (por defecto "ticketmaster,rancagua":
+// bloquean las direcciones de servidores, así que las lee la tarea programada
+// de Windows, scripts/scrape-programado.ps1). Vacía ("") para leerlas todas.
 //
 //   npm run programador
 //
@@ -38,7 +38,7 @@ const ultimoDia = () => {
   }
 };
 
-const OMITIR = process.env.OMITIR_FUENTES ?? "ticketmaster";
+const OMITIR = process.env.OMITIR_FUENTES ?? "ticketmaster,rancagua";
 
 const correr = (script: string, extra: string[] = []) =>
   new Promise<number>((listo) => {

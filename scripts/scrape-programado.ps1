@@ -1,7 +1,8 @@
 # Lo ejecuta la tarea programada de Windows "FanBase - Scraper diario".
-# 1. Corre `npm run scrape` SOLO para Ticketmaster contra la base de PRODUCCION
-#    (PRODUCCION_DATABASE_URL del .env). Las demas fuentes las lee el VPS
-#    (scripts/programador.ts); Ticketmaster bloquea las direcciones de servidores.
+# 1. Corre `npm run scrape` SOLO para Ticketmaster y Cultura Rancagua contra la
+#    base de PRODUCCION (PRODUCCION_DATABASE_URL del .env). Las demas fuentes las
+#    lee el VPS (scripts/programador.ts); estas dos bloquean las direcciones de
+#    servidores.
 # 2. Si termina bien, copia produccion a staging (`npm run copiar-a-staging`).
 # Guarda la salida en logs\scrape-AAAA-MM-DD_HHmmss.log.
 #
@@ -33,7 +34,7 @@ $env:DATABASE_URL = ($lineaProd -replace '^PRODUCCION_DATABASE_URL=', '').Trim()
 
 # cmd /c junta la salida normal y la de errores sin que PowerShell 5.1 la
 # convierta en registros de error.
-cmd /c "npm run scrape -- --fuentes ticketmaster 2>&1" | Out-File $log -Append -Encoding utf8
+cmd /c "npm run scrape -- --fuentes ticketmaster,rancagua 2>&1" | Out-File $log -Append -Encoding utf8
 $codigo = $LASTEXITCODE
 "=== Fin scrapers (codigo de salida: $codigo) ===" | Out-File $log -Append -Encoding utf8
 

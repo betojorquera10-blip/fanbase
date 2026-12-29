@@ -129,7 +129,7 @@ function mismoNombre(a: Set<string>, b: Set<string>): boolean {
 }
 
 // Preferencia cuando hay empate: las que informan más (sectores, disponibilidad).
-const PRIORIDAD_FUENTE = ["ticketmaster", "puntoticket", "ticketplus", "lascondes", "vitacura", "lareina", "tickethoy"];
+const PRIORIDAD_FUENTE = ["ticketmaster", "puntoticket", "ticketplus", "lascondes", "vitacura", "lareina", "tickethoy", "portaltickets", "rancagua", "institutofrances"];
 
 // Agrupa los eventos repetidos (mismo día, misma comuna y hora si ambas se
 // conocen, y casi el mismo nombre) y elige uno por grupo: el que tiene más

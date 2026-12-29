@@ -11,6 +11,9 @@ export const SERVIDORES_IMAGENES = [
   { hostname: "vitacuracultura.cl", pathname: "/wp-content/uploads/**" }, // Vitacura
   { hostname: "culturalareina.cl", pathname: "/wp-content/uploads/**" }, // La Reina
   { hostname: "scl.tickethoy.com", pathname: "/images/**" }, // TicketHoy
+  { hostname: "images.portaldisc.com", pathname: "/**" }, // PortalTickets
+  { hostname: "rancaguacultura.cl", pathname: "/wp-content/uploads/**" }, // Rancagua
+  { hostname: "www.institutofrances.cl", pathname: "/wp-content/uploads/**" }, // Instituto Francés
 ];
 
 export function imagenOptimizable(url: string): boolean {
